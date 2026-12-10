@@ -1,0 +1,943 @@
+// =============================================================================
+// Jirevale — Schema Prisma (PostgreSQL 16)
+//
+// Regras obrigatórias aplicadas neste schema (ver CLAUDE.md):
+//
+// 1. MULTI-TENANT ESTRITO
+//    - Toda tabela de negócio possui `empresa_id` (FK para `empresas.id`).
+//    - Toda tabela de negócio expõe `@@unique([empresaId, id])`, e as relações
+//      entre tabelas de negócio usam FK COMPOSTA `(empresa_id, <x>_id)`.
+//      Assim o próprio PostgreSQL impede que um registro aponte para um
+//      registro de outra empresa (ex.: agendamento da empresa A com cliente
+//      da empresa B), mesmo que a aplicação tenha um bug.
+//    - Exceção única: `usuarios.empresa_id` é opcional apenas para o papel
+//      `ADMIN_GERAL` (operador da plataforma, sem comércio). Os demais papéis
+//      exigem `empresa_id` (validado na camada de serviço).
+//
+// 2. MULTI-PAÍS (BR / PT)
+//    - `Empresa` define `pais`, `moeda`, `fuso_horario` e `idioma`.
+//      A coerência (BR→BRL/pt-BR/fuso do Brasil; PT→EUR/pt-PT/Europe/Lisbon,
+//      Atlantic/Madeira ou Atlantic/Azores) é garantida pela CountryStrategy.
+//    - Dinheiro: SEMPRE `Int` em centavos (sufixo `_centavos`). Nunca Float.
+//    - Percentuais: `Int` em pontos-base (sufixo `_bp`; 10000 = 100,00%).
+//    - Telefones: SEMPRE em E.164 (ex.: +5511999999999 / +351912345678).
+//    - Documentos: CPF/CNPJ (BR) e NIF (PT), armazenados apenas com dígitos.
+//    - Código postal: CEP `00000-000` (BR) e `0000-000` (PT), formatado.
+//    - Métodos de pagamento: enum único; a CountryStrategy define quais são
+//      válidos por país (PIX/BOLETO só BR; MBWAY/MULTIBANCO só PT).
+//
+// 3. DATAS
+//    - Instantes em `timestamptz` (UTC). A conversão para o fuso da empresa é
+//      feita na aplicação usando `empresas.fuso_horario`.
+//    - Datas civis (nascimento, vencimento) em `date`.
+//
+// 4. EXCLUSÃO
+//    - Registros de negócio não são apagados fisicamente: use `ativo = false`
+//      ou status de cancelamento. As FKs usam `Restrict`/`NoAction` para
+//      preservar o histórico financeiro, de estoque e de fidelidade.
+// =============================================================================
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// =============================================================================
+// ENUMS — Contexto regional
+// =============================================================================
+
+enum Pais {
+  BR
+  PT
+
+  @@map("pais")
+}
+
+enum Moeda {
+  BRL
+  EUR
+
+  @@map("moeda")
+}
+
+enum Idioma {
+  pt_BR @map("pt-BR")
+  pt_PT @map("pt-PT")
+
+  @@map("idioma")
+}
+
+enum TipoDocumento {
+  CPF
+  CNPJ
+  NIF
+
+  @@map("tipo_documento")
+}
+
+enum MetodoPagamento {
+  PIX
+  BOLETO
+  MBWAY
+  MULTIBANCO
+  CARTAO_CREDITO
+  CARTAO_DEBITO
+  DINHEIRO
+  TRANSFERENCIA
+
+  @@map("metodo_pagamento")
+}
+
+// =============================================================================
+// ENUMS — Usuários e RBAC
+// =============================================================================
+
+enum PapelUsuario {
+  ADMIN_GERAL
+  DONO
+  GERENTE
+  PROFISSIONAL
+  ATENDENTE
+
+  @@map("papel_usuario")
+}
+
+// =============================================================================
+// ENUMS — Agendamentos
+// =============================================================================
+
+enum StatusAgendamento {
+  PENDENTE
+  CONFIRMADO
+  EM_ATENDIMENTO
+  CONCLUIDO
+  CANCELADO
+  FALTOU
+
+  @@map("status_agendamento")
+}
+
+enum OrigemAgendamento {
+  PAINEL
+  LINK_PUBLICO
+  WHATSAPP
+
+  @@map("origem_agendamento")
+}
+
+// =============================================================================
+// ENUMS — Estoque e Vendas
+// =============================================================================
+
+enum TipoMovimentacaoEstoque {
+  ENTRADA
+  SAIDA
+  AJUSTE
+  PERDA
+
+  @@map("tipo_movimentacao_estoque")
+}
+
+enum StatusVenda {
+  ABERTA
+  CONCLUIDA
+  CANCELADA
+
+  @@map("status_venda")
+}
+
+enum TipoItemVenda {
+  PRODUTO
+  SERVICO
+
+  @@map("tipo_item_venda")
+}
+
+// =============================================================================
+// ENUMS — Financeiro
+// =============================================================================
+
+enum TipoLancamento {
+  RECEITA
+  DESPESA
+
+  @@map("tipo_lancamento")
+}
+
+enum StatusLancamento {
+  PENDENTE
+  PAGO
+  CANCELADO
+
+  @@map("status_lancamento")
+}
+
+enum OrigemLancamento {
+  MANUAL
+  VENDA
+  COMISSAO
+  ESTORNO
+
+  @@map("origem_lancamento")
+}
+
+// =============================================================================
+// ENUMS — Fidelidade e Cupons
+// =============================================================================
+
+enum TipoRecompensa {
+  BRINDE
+  DESCONTO_PERCENTUAL
+  DESCONTO_VALOR
+  SERVICO_GRATIS
+
+  @@map("tipo_recompensa")
+}
+
+enum OrigemCupom {
+  FIDELIDADE
+  MANUAL
+  CAMPANHA
+
+  @@map("origem_cupom")
+}
+
+enum StatusCupom {
+  ATIVO
+  UTILIZADO
+  EXPIRADO
+  CANCELADO
+
+  @@map("status_cupom")
+}
+
+// =============================================================================
+// ENUMS — WhatsApp
+// =============================================================================
+
+enum WhatsappProvider {
+  EVOLUTION_API
+  META_CLOUD_API
+
+  @@map("whatsapp_provider")
+}
+
+enum TipoMensagemWhatsapp {
+  CONFIRMACAO_AGENDAMENTO
+  LEMBRETE_AGENDAMENTO
+  CANCELAMENTO_AGENDAMENTO
+  ANIVERSARIO
+  CUPOM_GANHO
+  REATIVACAO
+  PESQUISA_SATISFACAO
+  MANUAL
+
+  @@map("tipo_mensagem_whatsapp")
+}
+
+enum StatusMensagemWhatsapp {
+  PENDENTE
+  ENVIADO
+  ENTREGUE
+  LIDO
+  FALHOU
+
+  @@map("status_mensagem_whatsapp")
+}
+
+// =============================================================================
+// EMPRESA (tenant raiz)
+// =============================================================================
+
+model Empresa {
+  id           String @id @default(uuid()) @db.Uuid
+  /// Razão social / nome legal
+  razaoSocial  String @map("razao_social") @db.VarChar(200)
+  /// Nome exibido para clientes e no link público
+  nomeFantasia String @map("nome_fantasia") @db.VarChar(200)
+  /// Identificador público usado em jirevale.com/agendar/[slug]
+  slug         String @unique @db.VarChar(80)
+
+  // --- Contexto regional ---
+  pais        Pais
+  moeda       Moeda
+  /// IANA: America/Sao_Paulo (e demais fusos do BR) | Europe/Lisbon | Atlantic/Madeira | Atlantic/Azores
+  fusoHorario String @map("fuso_horario") @db.VarChar(64)
+  idioma      Idioma
+
+  // --- Documento fiscal (CNPJ/CPF no BR, NIF em PT), apenas dígitos ---
+  tipoDocumento TipoDocumento @map("tipo_documento")
+  documento     String        @db.VarChar(20)
+
+  // --- Contato ---
+  email    String? @db.VarChar(254)
+  /// E.164
+  telefone String? @db.VarChar(16)
+
+  // --- Endereço ---
+  /// CEP 00000-000 (BR) | Código Postal 0000-000 (PT)
+  codigoPostal String? @map("codigo_postal") @db.VarChar(9)
+  logradouro   String? @db.VarChar(200)
+  numero       String? @db.VarChar(20)
+  complemento  String? @db.VarChar(120)
+  /// Bairro (BR) | Freguesia (PT)
+  bairro       String? @db.VarChar(120)
+  /// Cidade (BR) | Localidade/Concelho (PT)
+  cidade       String? @db.VarChar(120)
+  /// UF (BR) | Distrito/Região Autónoma (PT)
+  regiao       String? @db.VarChar(120)
+
+  // --- Configuração de agenda ---
+  /// Horário de funcionamento semanal. Ex.: { "1": [{ "inicio": "09:00", "fim": "18:00" }], ... } (0 = domingo)
+  horarioFuncionamento      Json?   @map("horario_funcionamento")
+  /// Granularidade dos slots ofertados na agenda (minutos)
+  intervaloSlotMinutos      Int     @default(15) @map("intervalo_slot_minutos")
+  /// Antecedência mínima para agendamento pelo link público (minutos)
+  antecedenciaMinimaMinutos Int     @default(60) @map("antecedencia_minima_minutos")
+  agendamentoOnlineAtivo    Boolean @default(true) @map("agendamento_online_ativo")
+  /// Agendamentos do link público entram como CONFIRMADO (true) ou PENDENTE (false)
+  confirmacaoAutomatica     Boolean @default(false) @map("confirmacao_automatica")
+  /// Dias sem visita para considerar o cliente inativo (reativação)
+  diasInatividadeCliente    Int     @default(60) @map("dias_inatividade_cliente")
+
+  logoUrl   String?  @map("logo_url") @db.VarChar(500)
+  ativo     Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  usuarios              Usuario[]
+  clientes              Cliente[]
+  servicos              Servico[]
+  agendamentos          Agendamento[]
+  produtos              Produto[]
+  movimentacoesEstoque  MovimentacaoEstoque[]
+  vendas                Venda[]
+  vendaItens            VendaItem[]
+  financeiroLancamentos FinanceiroLancamento[]
+  regrasFidelidade      RegraFidelidade[]
+  cupons                Cupom[]
+  whatsappConfig        WhatsappConfig?
+  whatsappLogs          WhatsappLog[]
+
+  @@unique([pais, documento])
+  @@index([pais])
+  @@map("empresas")
+}
+
+// =============================================================================
+// USUÁRIO (equipe do comércio + ADMIN_GERAL da plataforma)
+// =============================================================================
+
+model Usuario {
+  id        String       @id @default(uuid()) @db.Uuid
+  /// Nulo SOMENTE para ADMIN_GERAL. Obrigatório para DONO, GERENTE, PROFISSIONAL e ATENDENTE.
+  empresaId String?      @map("empresa_id") @db.Uuid
+  nome      String       @db.VarChar(150)
+  /// Armazenado em minúsculas; único globalmente (login)
+  email     String       @unique @db.VarChar(254)
+  senhaHash String       @map("senha_hash") @db.VarChar(255)
+  papel     PapelUsuario
+  /// E.164
+  telefone  String?      @db.VarChar(16)
+
+  // --- Profissional ---
+  /// Exibe o usuário como profissional na agenda (DONO/GERENTE também podem atender)
+  atendeClientes    Boolean @default(false) @map("atende_clientes")
+  /// Comissão padrão sobre serviços, em pontos-base (4000 = 40,00%)
+  comissaoServicoBp Int     @default(0) @map("comissao_servico_bp")
+  /// Comissão padrão sobre produtos, em pontos-base
+  comissaoProdutoBp Int     @default(0) @map("comissao_produto_bp")
+  /// Jornada semanal do profissional. Mesmo formato de empresas.horario_funcionamento
+  horarioTrabalho   Json?   @map("horario_trabalho")
+  /// Cor do profissional na agenda (#RRGGBB)
+  corAgenda         String? @map("cor_agenda") @db.VarChar(7)
+
+  // --- Autenticação ---
+  /// Hash do refresh token vigente (rotacionado a cada refresh; nulo = sessão encerrada)
+  refreshTokenHash String?   @map("refresh_token_hash") @db.VarChar(255)
+  ultimoLoginEm    DateTime? @map("ultimo_login_em") @db.Timestamptz(3)
+
+  ativo     Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  empresa Empresa? @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+
+  agendamentosComoProfissional Agendamento[]          @relation("AgendamentoProfissional")
+  vendasComoOperador           Venda[]                @relation("VendaOperador")
+  itensVendaComoProfissional   VendaItem[]            @relation("VendaItemProfissional")
+  movimentacoesEstoque         MovimentacaoEstoque[]  @relation("MovimentacaoUsuario")
+  lancamentosComissao          FinanceiroLancamento[] @relation("LancamentoProfissional")
+
+  @@unique([empresaId, id])
+  @@index([empresaId, papel])
+  @@index([empresaId, ativo])
+  @@map("usuarios")
+}
+
+// =============================================================================
+// CLIENTE (CRM & Fidelidade)
+// =============================================================================
+
+model Cliente {
+  id             String    @id @default(uuid()) @db.Uuid
+  empresaId      String    @map("empresa_id") @db.Uuid
+  nome           String    @db.VarChar(150)
+  /// E.164 — chave de contato e de envio do WhatsApp
+  telefone       String    @db.VarChar(16)
+  email          String?   @db.VarChar(254)
+  /// Data civil (sem hora) — base dos alertas de aniversário
+  dataNascimento DateTime? @map("data_nascimento") @db.Date
+
+  // --- Documento (CPF no BR, NIF em PT), apenas dígitos ---
+  tipoDocumento TipoDocumento? @map("tipo_documento")
+  documento     String?        @db.VarChar(20)
+
+  // --- Endereço ---
+  codigoPostal String? @map("codigo_postal") @db.VarChar(9)
+  logradouro   String? @db.VarChar(200)
+  numero       String? @db.VarChar(20)
+  complemento  String? @db.VarChar(120)
+  bairro       String? @db.VarChar(120)
+  cidade       String? @db.VarChar(120)
+  regiao       String? @db.VarChar(120)
+
+  // --- Ficha técnica / observações ---
+  observacoes  String? @db.Text
+  /// Ficha técnica estruturada (alergias, fórmulas de coloração, preferências, etc.)
+  fichaTecnica Json?   @map("ficha_tecnica")
+
+  // --- Motor de fidelidade ---
+  visitasCicloAtual      Int       @default(0) @map("visitas_ciclo_atual")
+  totalVisitasAcumuladas Int       @default(0) @map("total_visitas_acumuladas")
+  ultimaVisitaEm         DateTime? @map("ultima_visita_em") @db.Timestamptz(3)
+
+  // --- NPS (última resposta de pesquisa de satisfação) ---
+  ultimaNotaNps Int?      @map("ultima_nota_nps")
+  ultimoNpsEm   DateTime? @map("ultimo_nps_em") @db.Timestamptz(3)
+
+  // --- Consentimento (LGPD / RGPD) ---
+  aceitaWhatsapp Boolean @default(true) @map("aceita_whatsapp")
+
+  ativo     Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  empresa      Empresa       @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+  agendamentos Agendamento[]
+  vendas       Venda[]
+  cupons       Cupom[]
+  whatsappLogs WhatsappLog[]
+
+  @@unique([empresaId, id])
+  @@unique([empresaId, telefone])
+  @@index([empresaId, nome])
+  @@index([empresaId, ultimaVisitaEm])
+  @@index([empresaId, dataNascimento])
+  @@map("clientes")
+}
+
+// =============================================================================
+// SERVIÇO
+// =============================================================================
+
+model Servico {
+  id               String  @id @default(uuid()) @db.Uuid
+  empresaId        String  @map("empresa_id") @db.Uuid
+  nome             String  @db.VarChar(150)
+  descricao        String? @db.Text
+  categoria        String? @db.VarChar(80)
+  duracaoMinutos   Int     @map("duracao_minutos")
+  /// Preço em centavos (BRL ou EUR conforme empresas.moeda)
+  precoCentavos    Int     @map("preco_centavos")
+  /// Sobrescreve a comissão padrão do profissional (pontos-base). Nulo = usa usuarios.comissao_servico_bp
+  comissaoBp       Int?    @map("comissao_bp")
+  /// Visível no link público de agendamento
+  disponivelOnline Boolean @default(true) @map("disponivel_online")
+
+  ativo     Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  empresa          Empresa           @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+  agendamentos     Agendamento[]
+  vendaItens       VendaItem[]
+  regrasFidelidade RegraFidelidade[]
+  cupons           Cupom[]
+
+  @@unique([empresaId, id])
+  @@unique([empresaId, nome])
+  @@index([empresaId, ativo])
+  @@map("servicos")
+}
+
+// =============================================================================
+// AGENDAMENTO
+// =============================================================================
+
+model Agendamento {
+  id             String @id @default(uuid()) @db.Uuid
+  empresaId      String @map("empresa_id") @db.Uuid
+  clienteId      String @map("cliente_id") @db.Uuid
+  profissionalId String @map("profissional_id") @db.Uuid
+  servicoId      String @map("servico_id") @db.Uuid
+
+  /// Instante de início (UTC)
+  inicio DateTime          @db.Timestamptz(3)
+  /// Instante de término (UTC) = inicio + duração do serviço
+  fim    DateTime          @db.Timestamptz(3)
+  status StatusAgendamento @default(PENDENTE)
+  origem OrigemAgendamento @default(PAINEL)
+
+  /// Snapshot do preço do serviço no momento do agendamento (centavos)
+  precoCentavos  Int     @map("preco_centavos")
+  /// Snapshot da duração do serviço (minutos)
+  duracaoMinutos Int     @map("duracao_minutos")
+  observacoes    String? @db.Text
+
+  // --- Ciclo de vida ---
+  confirmadoEm       DateTime? @map("confirmado_em") @db.Timestamptz(3)
+  iniciadoEm         DateTime? @map("iniciado_em") @db.Timestamptz(3)
+  concluidoEm        DateTime? @map("concluido_em") @db.Timestamptz(3)
+  canceladoEm        DateTime? @map("cancelado_em") @db.Timestamptz(3)
+  motivoCancelamento String?   @map("motivo_cancelamento") @db.VarChar(500)
+
+  // --- Automação ---
+  /// Garante idempotência: a visita só é contabilizada uma vez no motor de fidelidade
+  fidelidadeContabilizada Boolean   @default(false) @map("fidelidade_contabilizada")
+  lembreteEnviadoEm       DateTime? @map("lembrete_enviado_em") @db.Timestamptz(3)
+  pesquisaEnviadaEm       DateTime? @map("pesquisa_enviada_em") @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  empresa      Empresa @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+  cliente      Cliente @relation(fields: [empresaId, clienteId], references: [empresaId, id], onDelete: Restrict, map: "agendamentos_cliente_fkey")
+  profissional Usuario @relation("AgendamentoProfissional", fields: [empresaId, profissionalId], references: [empresaId, id], onDelete: Restrict, map: "agendamentos_profissional_fkey")
+  servico      Servico @relation(fields: [empresaId, servicoId], references: [empresaId, id], onDelete: Restrict, map: "agendamentos_servico_fkey")
+
+  vendaItens    VendaItem[]
+  cuponsGerados Cupom[]       @relation("CupomAgendamentoOrigem")
+  whatsappLogs  WhatsappLog[]
+
+  @@unique([empresaId, id])
+  @@index([empresaId, profissionalId, inicio])
+  @@index([empresaId, inicio])
+  @@index([empresaId, clienteId])
+  @@index([empresaId, status])
+  @@map("agendamentos")
+}
+
+// =============================================================================
+// PRODUTO
+// =============================================================================
+
+model Produto {
+  id           String  @id @default(uuid()) @db.Uuid
+  empresaId    String  @map("empresa_id") @db.Uuid
+  nome         String  @db.VarChar(150)
+  descricao    String? @db.Text
+  categoria    String? @db.VarChar(80)
+  sku          String? @db.VarChar(60)
+  /// EAN-13 / GTIN
+  codigoBarras String? @map("codigo_barras") @db.VarChar(32)
+  unidade      String  @default("UN") @db.VarChar(10)
+
+  precoVendaCentavos Int  @map("preco_venda_centavos")
+  /// Custo médio atual (centavos) — base do cálculo de lucro líquido
+  precoCustoCentavos Int  @default(0) @map("preco_custo_centavos")
+  /// Sobrescreve a comissão padrão do profissional (pontos-base). Nulo = usa usuarios.comissao_produto_bp
+  comissaoBp         Int? @map("comissao_bp")
+
+  /// Saldo atual. Alterado SOMENTE junto de uma MovimentacaoEstoque, dentro de prisma.$transaction
+  estoqueAtual  Int @default(0) @map("estoque_atual")
+  estoqueMinimo Int @default(0) @map("estoque_minimo")
+
+  ativo     Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  empresa       Empresa               @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+  movimentacoes MovimentacaoEstoque[]
+  vendaItens    VendaItem[]
+
+  @@unique([empresaId, id])
+  @@unique([empresaId, sku])
+  @@unique([empresaId, codigoBarras])
+  @@index([empresaId, nome])
+  @@index([empresaId, ativo])
+  @@map("produtos")
+}
+
+// =============================================================================
+// MOVIMENTAÇÃO DE ESTOQUE
+// =============================================================================
+
+model MovimentacaoEstoque {
+  id                    String                  @id @default(uuid()) @db.Uuid
+  empresaId             String                  @map("empresa_id") @db.Uuid
+  produtoId             String                  @map("produto_id") @db.Uuid
+  tipo                  TipoMovimentacaoEstoque
+  /// Quantidade sempre positiva; o sinal é dado pelo tipo (AJUSTE usa estoque_anterior/estoque_posterior)
+  quantidade            Int                     @map("quantidade")
+  estoqueAnterior       Int                     @map("estoque_anterior")
+  estoquePosterior      Int                     @map("estoque_posterior")
+  /// Custo unitário da entrada (centavos) — atualiza o custo médio do produto
+  custoUnitarioCentavos Int?                    @map("custo_unitario_centavos")
+  motivo                String?                 @db.VarChar(500)
+
+  usuarioId String? @map("usuario_id") @db.Uuid
+  vendaId   String? @map("venda_id") @db.Uuid
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  empresa Empresa  @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+  produto Produto  @relation(fields: [empresaId, produtoId], references: [empresaId, id], onDelete: Restrict, map: "movimentacoes_estoque_produto_fkey")
+  usuario Usuario? @relation("MovimentacaoUsuario", fields: [empresaId, usuarioId], references: [empresaId, id], onDelete: NoAction, map: "movimentacoes_estoque_usuario_fkey")
+  venda   Venda?   @relation(fields: [empresaId, vendaId], references: [empresaId, id], onDelete: NoAction, map: "movimentacoes_estoque_venda_fkey")
+
+  @@unique([empresaId, id])
+  @@index([empresaId, produtoId, createdAt])
+  @@index([empresaId, tipo, createdAt])
+  @@index([empresaId, vendaId])
+  @@map("movimentacoes_estoque")
+}
+
+// =============================================================================
+// VENDA (PDV)
+// =============================================================================
+
+model Venda {
+  id        String      @id @default(uuid()) @db.Uuid
+  empresaId String      @map("empresa_id") @db.Uuid
+  /// Numeração sequencial por empresa (gerada na transação de criação)
+  numero    Int
+  status    StatusVenda @default(ABERTA)
+
+  clienteId  String? @map("cliente_id") @db.Uuid
+  /// Usuário que operou o PDV
+  operadorId String  @map("operador_id") @db.Uuid
+  /// Cupom aplicado (uso único)
+  cupomId    String? @map("cupom_id") @db.Uuid
+
+  subtotalCentavos Int @map("subtotal_centavos")
+  /// Desconto total (itens + cupom)
+  descontoCentavos Int @default(0) @map("desconto_centavos")
+  totalCentavos    Int @map("total_centavos")
+
+  metodoPagamento MetodoPagamento? @map("metodo_pagamento")
+  observacoes     String?          @db.Text
+
+  concluidaEm        DateTime? @map("concluida_em") @db.Timestamptz(3)
+  canceladaEm        DateTime? @map("cancelada_em") @db.Timestamptz(3)
+  motivoCancelamento String?   @map("motivo_cancelamento") @db.VarChar(500)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  empresa  Empresa  @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+  cliente  Cliente? @relation(fields: [empresaId, clienteId], references: [empresaId, id], onDelete: NoAction, map: "vendas_cliente_fkey")
+  operador Usuario  @relation("VendaOperador", fields: [empresaId, operadorId], references: [empresaId, id], onDelete: Restrict, map: "vendas_operador_fkey")
+  cupom    Cupom?   @relation("CupomUtilizadoEmVenda", fields: [empresaId, cupomId], references: [empresaId, id], onDelete: NoAction, map: "vendas_cupom_fkey")
+
+  itens                 VendaItem[]
+  movimentacoesEstoque  MovimentacaoEstoque[]
+  financeiroLancamentos FinanceiroLancamento[]
+
+  @@unique([empresaId, id])
+  @@unique([empresaId, numero])
+  @@unique([empresaId, cupomId])
+  @@index([empresaId, status, concluidaEm])
+  @@index([empresaId, clienteId])
+  @@index([empresaId, createdAt])
+  @@map("vendas")
+}
+
+// =============================================================================
+// ITEM DE VENDA (produto ou serviço) + comissão
+// =============================================================================
+
+model VendaItem {
+  id        String        @id @default(uuid()) @db.Uuid
+  empresaId String        @map("empresa_id") @db.Uuid
+  vendaId   String        @map("venda_id") @db.Uuid
+  tipo      TipoItemVenda
+
+  /// Preenchido quando tipo = PRODUTO
+  produtoId      String? @map("produto_id") @db.Uuid
+  /// Preenchido quando tipo = SERVICO
+  servicoId      String? @map("servico_id") @db.Uuid
+  /// Agendamento que originou o item de serviço (quando houver)
+  agendamentoId  String? @map("agendamento_id") @db.Uuid
+  /// Profissional que recebe a comissão do item
+  profissionalId String? @map("profissional_id") @db.Uuid
+
+  /// Snapshot do nome do produto/serviço
+  descricao             String @db.VarChar(200)
+  quantidade            Int    @default(1)
+  precoUnitarioCentavos Int    @map("preco_unitario_centavos")
+  descontoCentavos      Int    @default(0) @map("desconto_centavos")
+  totalCentavos         Int    @map("total_centavos")
+  /// Snapshot do custo unitário (produtos) para cálculo do lucro líquido
+  custoUnitarioCentavos Int    @default(0) @map("custo_unitario_centavos")
+
+  /// Percentual de comissão aplicado (pontos-base), congelado no momento da venda
+  comissaoBp       Int @default(0) @map("comissao_bp")
+  /// Valor da comissão calculado (centavos)
+  comissaoCentavos Int @default(0) @map("comissao_centavos")
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  empresa      Empresa      @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+  venda        Venda        @relation(fields: [empresaId, vendaId], references: [empresaId, id], onDelete: Cascade, map: "venda_itens_venda_fkey")
+  produto      Produto?     @relation(fields: [empresaId, produtoId], references: [empresaId, id], onDelete: NoAction, map: "venda_itens_produto_fkey")
+  servico      Servico?     @relation(fields: [empresaId, servicoId], references: [empresaId, id], onDelete: NoAction, map: "venda_itens_servico_fkey")
+  agendamento  Agendamento? @relation(fields: [empresaId, agendamentoId], references: [empresaId, id], onDelete: NoAction, map: "venda_itens_agendamento_fkey")
+  profissional Usuario?     @relation("VendaItemProfissional", fields: [empresaId, profissionalId], references: [empresaId, id], onDelete: NoAction, map: "venda_itens_profissional_fkey")
+
+  @@unique([empresaId, id])
+  @@index([empresaId, vendaId])
+  @@index([empresaId, profissionalId, createdAt])
+  @@index([empresaId, produtoId])
+  @@index([empresaId, servicoId])
+  @@index([empresaId, agendamentoId])
+  @@map("venda_itens")
+}
+
+// =============================================================================
+// FINANCEIRO — Lançamentos a pagar / receber
+// =============================================================================
+
+model FinanceiroLancamento {
+  id        String           @id @default(uuid()) @db.Uuid
+  empresaId String           @map("empresa_id") @db.Uuid
+  tipo      TipoLancamento
+  status    StatusLancamento @default(PENDENTE)
+  origem    OrigemLancamento @default(MANUAL)
+
+  descricao       String           @db.VarChar(200)
+  categoria       String?          @db.VarChar(80)
+  /// Valor sempre positivo em centavos; o sentido é dado por `tipo`
+  valorCentavos   Int              @map("valor_centavos")
+  metodoPagamento MetodoPagamento? @map("metodo_pagamento")
+
+  /// Data civil de competência/vencimento (no fuso da empresa)
+  dataVencimento DateTime  @map("data_vencimento") @db.Date
+  /// Instante em que foi efetivamente pago/recebido (UTC)
+  dataPagamento  DateTime? @map("data_pagamento") @db.Timestamptz(3)
+
+  /// Venda que originou o lançamento (origem = VENDA)
+  vendaId        String? @map("venda_id") @db.Uuid
+  /// Profissional beneficiário (origem = COMISSAO)
+  profissionalId String? @map("profissional_id") @db.Uuid
+  observacoes    String? @db.Text
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  empresa      Empresa  @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+  venda        Venda?   @relation(fields: [empresaId, vendaId], references: [empresaId, id], onDelete: NoAction, map: "financeiro_lancamentos_venda_fkey")
+  profissional Usuario? @relation("LancamentoProfissional", fields: [empresaId, profissionalId], references: [empresaId, id], onDelete: NoAction, map: "financeiro_lancamentos_profissional_fkey")
+
+  @@unique([empresaId, id])
+  @@index([empresaId, tipo, status, dataVencimento])
+  @@index([empresaId, dataPagamento])
+  @@index([empresaId, vendaId])
+  @@index([empresaId, profissionalId])
+  @@map("financeiro_lancamentos")
+}
+
+// =============================================================================
+// REGRA DE FIDELIDADE — "a cada X visitas = recompensa"
+// =============================================================================
+
+model RegraFidelidade {
+  id        String  @id @default(uuid()) @db.Uuid
+  empresaId String  @map("empresa_id") @db.Uuid
+  nome      String  @db.VarChar(120)
+  /// Apenas UMA regra ativa por empresa (garantido na camada de serviço, dentro de transação)
+  ativo     Boolean @default(true)
+
+  visitasNecessarias Int            @map("visitas_necessarias")
+  tipoRecompensa     TipoRecompensa @map("tipo_recompensa")
+
+  /// tipo = DESCONTO_PERCENTUAL (pontos-base; 1000 = 10,00%)
+  descontoBp            Int?    @map("desconto_bp")
+  /// tipo = DESCONTO_VALOR (centavos)
+  descontoValorCentavos Int?    @map("desconto_valor_centavos")
+  /// tipo = SERVICO_GRATIS
+  servicoId             String? @map("servico_id") @db.Uuid
+  /// tipo = BRINDE
+  descricaoBrinde       String? @map("descricao_brinde") @db.VarChar(200)
+
+  /// Validade do cupom gerado, em dias a partir da emissão
+  validadeCupomDias Int @default(30) @map("validade_cupom_dias")
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  empresa Empresa  @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+  servico Servico? @relation(fields: [empresaId, servicoId], references: [empresaId, id], onDelete: NoAction, map: "regras_fidelidade_servico_fkey")
+  cupons  Cupom[]
+
+  @@unique([empresaId, id])
+  @@index([empresaId, ativo])
+  @@map("regras_fidelidade")
+}
+
+// =============================================================================
+// CUPOM
+// =============================================================================
+
+model Cupom {
+  id        String      @id @default(uuid()) @db.Uuid
+  empresaId String      @map("empresa_id") @db.Uuid
+  /// Código único por empresa (ex.: JRV-8K2F-QX7M)
+  codigo    String      @db.VarChar(32)
+  origem    OrigemCupom
+  status    StatusCupom @default(ATIVO)
+
+  /// Cliente titular (obrigatório para cupons de fidelidade)
+  clienteId           String? @map("cliente_id") @db.Uuid
+  regraFidelidadeId   String? @map("regra_fidelidade_id") @db.Uuid
+  /// Agendamento CONCLUIDO que completou o ciclo e gerou o cupom
+  agendamentoOrigemId String? @map("agendamento_origem_id") @db.Uuid
+
+  // --- Recompensa (snapshot da regra no momento da emissão) ---
+  tipoRecompensa        TipoRecompensa @map("tipo_recompensa")
+  descontoBp            Int?           @map("desconto_bp")
+  descontoValorCentavos Int?           @map("desconto_valor_centavos")
+  servicoId             String?        @map("servico_id") @db.Uuid
+  descricaoBrinde       String?        @map("descricao_brinde") @db.VarChar(200)
+  /// Valor mínimo de compra para aplicar o cupom (centavos)
+  valorMinimoCentavos   Int?           @map("valor_minimo_centavos")
+
+  validoDe     DateTime  @default(now()) @map("valido_de") @db.Timestamptz(3)
+  validoAte    DateTime? @map("valido_ate") @db.Timestamptz(3)
+  utilizadoEm  DateTime? @map("utilizado_em") @db.Timestamptz(3)
+  /// Notificação "cupom ganho" enviada pelo WhatsApp
+  notificadoEm DateTime? @map("notificado_em") @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  empresa           Empresa          @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+  cliente           Cliente?         @relation(fields: [empresaId, clienteId], references: [empresaId, id], onDelete: NoAction, map: "cupons_cliente_fkey")
+  regraFidelidade   RegraFidelidade? @relation(fields: [empresaId, regraFidelidadeId], references: [empresaId, id], onDelete: NoAction, map: "cupons_regra_fidelidade_fkey")
+  agendamentoOrigem Agendamento?     @relation("CupomAgendamentoOrigem", fields: [empresaId, agendamentoOrigemId], references: [empresaId, id], onDelete: NoAction, map: "cupons_agendamento_origem_fkey")
+  servico           Servico?         @relation(fields: [empresaId, servicoId], references: [empresaId, id], onDelete: NoAction, map: "cupons_servico_fkey")
+
+  vendaUtilizada Venda?        @relation("CupomUtilizadoEmVenda")
+  whatsappLogs   WhatsappLog[]
+
+  @@unique([empresaId, id])
+  @@unique([empresaId, codigo])
+  @@index([empresaId, clienteId, status])
+  @@index([empresaId, status, validoAte])
+  @@map("cupons")
+}
+
+// =============================================================================
+// WHATSAPP — Configuração (1 por empresa) com provider plugável
+// =============================================================================
+
+model WhatsappConfig {
+  id              String           @id @default(uuid()) @db.Uuid
+  empresaId       String           @unique @map("empresa_id") @db.Uuid
+  provider        WhatsappProvider
+  ativo           Boolean          @default(false)
+  /// Número remetente em E.164
+  numeroRemetente String?          @map("numero_remetente") @db.VarChar(16)
+
+  // --- Evolution API ---
+  evolutionBaseUrl       String? @map("evolution_base_url") @db.VarChar(500)
+  evolutionInstancia     String? @map("evolution_instancia") @db.VarChar(120)
+  /// Cifrado com AES-256-GCM (CREDENTIALS_ENCRYPTION_KEY)
+  evolutionApiKeyCifrada String? @map("evolution_api_key_cifrada") @db.Text
+
+  // --- Meta Cloud API ---
+  metaPhoneNumberId      String? @map("meta_phone_number_id") @db.VarChar(64)
+  metaBusinessAccountId  String? @map("meta_business_account_id") @db.VarChar(64)
+  /// Cifrado com AES-256-GCM (CREDENTIALS_ENCRYPTION_KEY)
+  metaAccessTokenCifrado String? @map("meta_access_token_cifrado") @db.Text
+
+  // --- Automações ---
+  confirmacaoAgendamentoAtiva Boolean @default(true) @map("confirmacao_agendamento_ativa")
+  lembreteAtivo               Boolean @default(true) @map("lembrete_ativo")
+  /// Antecedência do lembrete em relação ao início do agendamento
+  lembreteHorasAntes          Int     @default(24) @map("lembrete_horas_antes")
+  aniversarioAtivo            Boolean @default(true) @map("aniversario_ativo")
+  /// Horário local (fuso da empresa) para envio das mensagens de aniversário, HH:mm
+  aniversarioHorarioEnvio     String  @default("09:00") @map("aniversario_horario_envio") @db.VarChar(5)
+  cupomGanhoAtivo             Boolean @default(true) @map("cupom_ganho_ativo")
+  reativacaoAtiva             Boolean @default(false) @map("reativacao_ativa")
+  pesquisaSatisfacaoAtiva     Boolean @default(false) @map("pesquisa_satisfacao_ativa")
+  /// Atraso após CONCLUIDO para enviar a pesquisa de satisfação (minutos)
+  pesquisaAtrasoMinutos       Int     @default(120) @map("pesquisa_atraso_minutos")
+
+  // --- Templates (variáveis: {{cliente_nome}}, {{empresa_nome}}, {{data}}, {{hora}}, {{servico}}, {{profissional}}, {{cupom_codigo}}, {{cupom_validade}}, {{link_agendamento}}) ---
+  templateConfirmacao String? @map("template_confirmacao") @db.Text
+  templateLembrete    String? @map("template_lembrete") @db.Text
+  templateAniversario String? @map("template_aniversario") @db.Text
+  templateCupomGanho  String? @map("template_cupom_ganho") @db.Text
+  templateReativacao  String? @map("template_reativacao") @db.Text
+  templatePesquisa    String? @map("template_pesquisa") @db.Text
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+
+  @@map("whatsapp_configs")
+}
+
+// =============================================================================
+// WHATSAPP — Log de envios
+// =============================================================================
+
+model WhatsappLog {
+  id        String                 @id @default(uuid()) @db.Uuid
+  empresaId String                 @map("empresa_id") @db.Uuid
+  provider  WhatsappProvider
+  tipo      TipoMensagemWhatsapp
+  status    StatusMensagemWhatsapp @default(PENDENTE)
+
+  clienteId     String? @map("cliente_id") @db.Uuid
+  agendamentoId String? @map("agendamento_id") @db.Uuid
+  cupomId       String? @map("cupom_id") @db.Uuid
+
+  /// Destinatário em E.164
+  telefoneDestino   String  @map("telefone_destino") @db.VarChar(16)
+  mensagem          String  @db.Text
+  /// ID retornado pelo provider (usado para atualizar status via webhook)
+  providerMessageId String? @map("provider_message_id") @db.VarChar(128)
+  /// ID do job BullMQ que processou o envio
+  jobId             String? @map("job_id") @db.VarChar(128)
+  tentativas        Int     @default(0)
+  erro              String? @db.Text
+
+  enviadoEm  DateTime? @map("enviado_em") @db.Timestamptz(3)
+  entregueEm DateTime? @map("entregue_em") @db.Timestamptz(3)
+  lidoEm     DateTime? @map("lido_em") @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  empresa     Empresa      @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+  cliente     Cliente?     @relation(fields: [empresaId, clienteId], references: [empresaId, id], onDelete: NoAction, map: "whatsapp_logs_cliente_fkey")
+  agendamento Agendamento? @relation(fields: [empresaId, agendamentoId], references: [empresaId, id], onDelete: NoAction, map: "whatsapp_logs_agendamento_fkey")
+  cupom       Cupom?       @relation(fields: [empresaId, cupomId], references: [empresaId, id], onDelete: NoAction, map: "whatsapp_logs_cupom_fkey")
+
+  @@unique([empresaId, id])
+  @@index([empresaId, tipo, createdAt])
+  @@index([empresaId, status])
+  @@index([empresaId, clienteId])
+  @@index([empresaId, agendamentoId])
+  @@index([providerMessageId])
+  @@map("whatsapp_logs")
+}

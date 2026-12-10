@@ -1,0 +1,64 @@
+import { z } from "zod";
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  HOST: z.string().min(1).default("0.0.0.0"),
+  PORT: z.coerce.number().int().min(1).max(65535).default(3333),
+  LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
+  CORS_ORIGINS: z
+    .string()
+    .default("http://localhost:3000")
+    .transform((value) =>
+      value
+        .split(",")
+        .map((origin) => origin.trim())
+        .filter((origin) => origin.length > 0),
+    ),
+  APP_PUBLIC_URL: z.url().default("http://localhost:3000"),
+
+  DATABASE_URL: z.string().min(1, "DATABASE_URL é obrigatória"),
+
+  REDIS_URL: z.string().min(1, "REDIS_URL é obrigatória"),
+  QUEUE_PREFIX: z.string().min(1).default("jirevale"),
+
+  JWT_ACCESS_SECRET: z.string().min(32, "JWT_ACCESS_SECRET deve ter no mínimo 32 caracteres"),
+  JWT_ACCESS_EXPIRES_IN: z.string().min(1).default("15m"),
+  JWT_REFRESH_SECRET: z.string().min(32, "JWT_REFRESH_SECRET deve ter no mínimo 32 caracteres"),
+  JWT_REFRESH_EXPIRES_IN: z.string().min(1).default("30d"),
+
+  CREDENTIALS_ENCRYPTION_KEY: z
+    .string()
+    .refine((value) => Buffer.from(value, "base64").length === 32, {
+      message: "CREDENTIALS_ENCRYPTION_KEY deve ser base64 de exatamente 32 bytes",
+    }),
+
+  EVOLUTION_API_BASE_URL: z.string().optional().default(""),
+  EVOLUTION_API_GLOBAL_KEY: z.string().optional().default(""),
+
+  META_GRAPH_API_BASE_URL: z.url().default("https://graph.facebook.com"),
+  META_GRAPH_API_VERSION: z.string().min(1).default("v21.0"),
+  META_APP_SECRET: z.string().optional().default(""),
+  META_WEBHOOK_VERIFY_TOKEN: z.string().optional().default(""),
+});
+
+export type Env = z.infer<typeof envSchema>;
+
+function loadEnv(): Env {
+  const parsed = envSchema.safeParse(process.env);
+
+  if (!parsed.success) {
+    const issues = parsed.error.issues
+      .map((issue) => `  - ${issue.path.join(".") || "(raiz)"}: ${issue.message}`)
+      .join("\n");
+    throw new Error(`Variáveis de ambiente inválidas:\n${issues}`);
+  }
+
+  if (parsed.data.JWT_ACCESS_SECRET === parsed.data.JWT_REFRESH_SECRET) {
+    throw new Error("JWT_ACCESS_SECRET e JWT_REFRESH_SECRET devem ser diferentes");
+  }
+
+  return parsed.data;
+}
+
+export const env: Env = loadEnv();
+export const isProduction = env.NODE_ENV === "production";

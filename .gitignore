@@ -1,0 +1,29 @@
+# Dependências
+node_modules/
+
+# Build
+dist/
+.next/
+out/
+
+# Prisma Client gerado
+backend/src/generated/
+
+# Variáveis de ambiente (manter apenas os .env.example versionados)
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# Sistema / IDE
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Testes
+coverage/

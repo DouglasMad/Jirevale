@@ -1,0 +1,37 @@
+import { buildApp } from "./app.js";
+import { env } from "./config/env.js";
+import { prisma } from "./lib/prisma.js";
+import { closeQueues } from "./lib/queues.js";
+import { redis } from "./lib/redis.js";
+
+async function main(): Promise<void> {
+  const app = await buildApp();
+
+  let shuttingDown = false;
+  const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    app.log.info({ signal }, "Encerrando o servidor...");
+
+    try {
+      await app.close();
+      await closeQueues();
+      await redis.quit();
+      await prisma.$disconnect();
+      process.exit(0);
+    } catch (error) {
+      app.log.error({ err: error }, "Falha ao encerrar o servidor");
+      process.exit(1);
+    }
+  };
+
+  process.on("SIGINT", (signal) => void shutdown(signal));
+  process.on("SIGTERM", (signal) => void shutdown(signal));
+
+  await app.listen({ host: env.HOST, port: env.PORT });
+}
+
+main().catch((error: unknown) => {
+  console.error("Falha ao iniciar o Jirevale backend:", error);
+  process.exit(1);
+});
