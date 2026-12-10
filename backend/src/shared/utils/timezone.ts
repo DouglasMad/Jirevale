@@ -117,3 +117,44 @@ export function isDataCivilValida(texto: string): boolean {
   const data = dataCivilParaDate(texto);
   return formatarDataCivil(dataCivilDeDate(data)) === texto;
 }
+
+/** Data civil e hora local (fuso informado) de um instante UTC. */
+export interface HorarioLocal {
+  data: DataCivil;
+  hora: number;
+  minuto: number;
+}
+
+export function horarioLocalNoFuso(instante: Date, fuso: string): HorarioLocal {
+  const p = partesNoFuso(instante, fuso);
+  return {
+    data: { ano: p.year ?? 1970, mes: p.month ?? 1, dia: p.day ?? 1 },
+    hora: p.hour ?? 0,
+    minuto: p.minute ?? 0,
+  };
+}
+
+/** "HH:mm" a partir de minutos desde a meia-noite. */
+export function formatarMinutos(minutos: number): string {
+  const h = Math.floor(minutos / 60);
+  const m = minutos % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+/** Minutos desde a meia-noite a partir de "HH:mm" (aceita "24:00"). Retorna `null` se inválido. */
+export function minutosDeHorario(texto: string): number | null {
+  const match = /^([01]\d|2[0-4]):([0-5]\d)$/.exec(texto);
+  if (!match) return null;
+  const total = Number(match[1]) * 60 + Number(match[2]);
+  return total <= 1440 ? total : null;
+}
+
+/** Dia da semana de uma data civil (0 = domingo ... 6 = sábado). */
+export function diaDaSemana(data: DataCivil): number {
+  return new Date(Date.UTC(data.ano, data.mes - 1, data.dia)).getUTCDay();
+}
+
+/** Converte "AAAA-MM-DD" (já validado) para DataCivil. */
+export function parseDataCivil(texto: string): DataCivil {
+  return dataCivilDeDate(dataCivilParaDate(texto));
+}

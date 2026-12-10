@@ -82,8 +82,11 @@ export function errorHandler(
   if (statusCode >= 400 && statusCode < 500) {
     return send(reply, {
       statusCode,
-      error: ("code" in error && typeof error.code === "string" ? error.code : undefined) ?? "BAD_REQUEST",
-      message: error.message,
+      error:
+        statusCode === 429
+          ? "TOO_MANY_REQUESTS"
+          : (("code" in error && typeof error.code === "string" ? error.code : undefined) ?? "BAD_REQUEST"),
+      message: statusCode === 429 ? "Muitas requisições; tente novamente em instantes" : error.message,
     });
   }
 

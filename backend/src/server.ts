@@ -3,9 +3,12 @@ import { env } from "./config/env.js";
 import { prisma } from "./lib/prisma.js";
 import { closeQueues } from "./lib/queues.js";
 import { redis } from "./lib/redis.js";
+import { agendamentosRoutes } from "./modules/agendamentos/agendamentos.routes.js";
 import { authRoutes } from "./modules/auth/auth.routes.js";
 import { clientesRoutes } from "./modules/clientes/clientes.routes.js";
 import { cuponsRoutes, fidelidadeRoutes } from "./modules/fidelidade/fidelidade.routes.js";
+import { publicoRoutes } from "./modules/publico/publico.routes.js";
+import { servicosRoutes } from "./modules/servicos/servicos.routes.js";
 
 async function main(): Promise<void> {
   const app = await buildApp();
@@ -15,6 +18,11 @@ async function main(): Promise<void> {
   await app.register(clientesRoutes, { prefix: "/clientes" });
   await app.register(fidelidadeRoutes, { prefix: "/fidelidade" });
   await app.register(cuponsRoutes, { prefix: "/cupons" });
+  await app.register(servicosRoutes, { prefix: "/servicos" });
+  await app.register(agendamentosRoutes, { prefix: "/agendamentos" });
+
+  // --- Rotas públicas (link de agendamento, sem autenticação) ---
+  await app.register(publicoRoutes, { prefix: "/public" });
 
   let shuttingDown = false;
   const shutdown = async (signal: NodeJS.Signals): Promise<void> => {

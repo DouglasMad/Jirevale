@@ -183,6 +183,8 @@ enum OrigemLancamento {
   VENDA
   COMISSAO
   ESTORNO
+  /// Receita gerada automaticamente ao concluir um agendamento
+  AGENDAMENTO
 
   @@map("origem_lancamento")
 }
@@ -522,9 +524,10 @@ model Agendamento {
   profissional Usuario @relation("AgendamentoProfissional", fields: [empresaId, profissionalId], references: [empresaId, id], onDelete: Restrict, map: "agendamentos_profissional_fkey")
   servico      Servico @relation(fields: [empresaId, servicoId], references: [empresaId, id], onDelete: Restrict, map: "agendamentos_servico_fkey")
 
-  vendaItens    VendaItem[]
-  cuponsGerados Cupom[]       @relation("CupomAgendamentoOrigem")
-  whatsappLogs  WhatsappLog[]
+  vendaItens            VendaItem[]
+  cuponsGerados         Cupom[]                @relation("CupomAgendamentoOrigem")
+  whatsappLogs          WhatsappLog[]
+  financeiroLancamentos FinanceiroLancamento[]
 
   @@unique([empresaId, id])
   @@index([empresaId, profissionalId, inicio])
@@ -736,16 +739,20 @@ model FinanceiroLancamento {
   vendaId        String? @map("venda_id") @db.Uuid
   /// Profissional beneficiário (origem = COMISSAO)
   profissionalId String? @map("profissional_id") @db.Uuid
+  /// Agendamento CONCLUIDO que originou a receita (origem = AGENDAMENTO). No máximo um lançamento por agendamento
+  agendamentoId  String? @map("agendamento_id") @db.Uuid
   observacoes    String? @db.Text
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  empresa      Empresa  @relation(fields: [empresaId], references: [id], onDelete: Restrict)
-  venda        Venda?   @relation(fields: [empresaId, vendaId], references: [empresaId, id], onDelete: NoAction, map: "financeiro_lancamentos_venda_fkey")
-  profissional Usuario? @relation("LancamentoProfissional", fields: [empresaId, profissionalId], references: [empresaId, id], onDelete: NoAction, map: "financeiro_lancamentos_profissional_fkey")
+  empresa      Empresa      @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+  venda        Venda?       @relation(fields: [empresaId, vendaId], references: [empresaId, id], onDelete: NoAction, map: "financeiro_lancamentos_venda_fkey")
+  profissional Usuario?     @relation("LancamentoProfissional", fields: [empresaId, profissionalId], references: [empresaId, id], onDelete: NoAction, map: "financeiro_lancamentos_profissional_fkey")
+  agendamento  Agendamento? @relation(fields: [empresaId, agendamentoId], references: [empresaId, id], onDelete: NoAction, map: "financeiro_lancamentos_agendamento_fkey")
 
   @@unique([empresaId, id])
+  @@unique([empresaId, agendamentoId])
   @@index([empresaId, tipo, status, dataVencimento])
   @@index([empresaId, dataPagamento])
   @@index([empresaId, vendaId])
