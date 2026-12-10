@@ -77,3 +77,11 @@ export function getEmpresaId(request: FastifyRequest): string {
   }
   return request.empresaId;
 }
+
+/** Retorna o `usuarioId` do usuário autenticado (operador, autor de movimentações...). */
+export function getUsuarioId(request: FastifyRequest): string {
+  if (!request.auth) {
+    throw new UnauthorizedError();
+  }
+  return request.auth.usuarioId;
+}

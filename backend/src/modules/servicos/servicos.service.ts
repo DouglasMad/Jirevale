@@ -176,12 +176,11 @@ export class ServicosService {
         throw new NotFoundError("Serviço não encontrado");
       }
 
-      const [agendamentos, vendaItens, regras, cupons] = await Promise.all([
-        tx.agendamento.count({ where: { empresaId, servicoId: id } }),
-        tx.vendaItem.count({ where: { empresaId, servicoId: id } }),
-        tx.regraFidelidade.count({ where: { empresaId, servicoId: id } }),
-        tx.cupom.count({ where: { empresaId, servicoId: id } }),
-      ]);
+      // Sequencial: dentro da transação há uma única conexão (consultas paralelas nela são desaconselhadas pelo driver pg)
+      const agendamentos = await tx.agendamento.count({ where: { empresaId, servicoId: id } });
+      const vendaItens = await tx.vendaItem.count({ where: { empresaId, servicoId: id } });
+      const regras = await tx.regraFidelidade.count({ where: { empresaId, servicoId: id } });
+      const cupons = await tx.cupom.count({ where: { empresaId, servicoId: id } });
 
       if (agendamentos + vendaItens + regras + cupons === 0) {
         await tx.servico.delete({ where: { empresaId_id: { empresaId, id } } });
