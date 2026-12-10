@@ -691,18 +691,24 @@ model VendaItem {
   custoUnitarioCentavos Int    @default(0) @map("custo_unitario_centavos")
 
   /// Percentual de comissão aplicado (pontos-base), congelado no momento da venda
-  comissaoBp       Int @default(0) @map("comissao_bp")
+  comissaoBp                   Int     @default(0) @map("comissao_bp")
   /// Valor da comissão calculado (centavos)
-  comissaoCentavos Int @default(0) @map("comissao_centavos")
+  comissaoCentavos             Int     @default(0) @map("comissao_centavos")
+  /// Lançamento de DESPESA (origem COMISSAO) que pagou a comissão deste item (nulo = comissão pendente)
+  comissaoLancamentoId         String? @map("comissao_lancamento_id") @db.Uuid
+  /// Pagamento de comissão em que esta comissão (já paga, de venda cancelada depois) foi descontada
+  comissaoDescontoLancamentoId String? @map("comissao_desconto_lancamento_id") @db.Uuid
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  empresa      Empresa      @relation(fields: [empresaId], references: [id], onDelete: Restrict)
-  venda        Venda        @relation(fields: [empresaId, vendaId], references: [empresaId, id], onDelete: Cascade, map: "venda_itens_venda_fkey")
-  produto      Produto?     @relation(fields: [empresaId, produtoId], references: [empresaId, id], onDelete: NoAction, map: "venda_itens_produto_fkey")
-  servico      Servico?     @relation(fields: [empresaId, servicoId], references: [empresaId, id], onDelete: NoAction, map: "venda_itens_servico_fkey")
-  agendamento  Agendamento? @relation(fields: [empresaId, agendamentoId], references: [empresaId, id], onDelete: NoAction, map: "venda_itens_agendamento_fkey")
-  profissional Usuario?     @relation("VendaItemProfissional", fields: [empresaId, profissionalId], references: [empresaId, id], onDelete: NoAction, map: "venda_itens_profissional_fkey")
+  empresa                    Empresa               @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+  venda                      Venda                 @relation(fields: [empresaId, vendaId], references: [empresaId, id], onDelete: Cascade, map: "venda_itens_venda_fkey")
+  comissaoLancamento         FinanceiroLancamento? @relation("ComissaoPagaItens", fields: [empresaId, comissaoLancamentoId], references: [empresaId, id], onDelete: NoAction, map: "venda_itens_comissao_lancamento_fkey")
+  comissaoDescontoLancamento FinanceiroLancamento? @relation("ComissaoDescontadaItens", fields: [empresaId, comissaoDescontoLancamentoId], references: [empresaId, id], onDelete: NoAction, map: "venda_itens_comissao_desconto_lancamento_fkey")
+  produto                    Produto?              @relation(fields: [empresaId, produtoId], references: [empresaId, id], onDelete: NoAction, map: "venda_itens_produto_fkey")
+  servico                    Servico?              @relation(fields: [empresaId, servicoId], references: [empresaId, id], onDelete: NoAction, map: "venda_itens_servico_fkey")
+  agendamento                Agendamento?          @relation(fields: [empresaId, agendamentoId], references: [empresaId, id], onDelete: NoAction, map: "venda_itens_agendamento_fkey")
+  profissional               Usuario?              @relation("VendaItemProfissional", fields: [empresaId, profissionalId], references: [empresaId, id], onDelete: NoAction, map: "venda_itens_profissional_fkey")
 
   @@unique([empresaId, id])
   @@index([empresaId, vendaId])
@@ -710,6 +716,8 @@ model VendaItem {
   @@index([empresaId, produtoId])
   @@index([empresaId, servicoId])
   @@index([empresaId, agendamentoId])
+  @@index([empresaId, comissaoLancamentoId])
+  @@index([empresaId, comissaoDescontoLancamentoId])
   @@map("venda_itens")
 }
 
@@ -750,6 +758,11 @@ model FinanceiroLancamento {
   venda        Venda?       @relation(fields: [empresaId, vendaId], references: [empresaId, id], onDelete: NoAction, map: "financeiro_lancamentos_venda_fkey")
   profissional Usuario?     @relation("LancamentoProfissional", fields: [empresaId, profissionalId], references: [empresaId, id], onDelete: NoAction, map: "financeiro_lancamentos_profissional_fkey")
   agendamento  Agendamento? @relation(fields: [empresaId, agendamentoId], references: [empresaId, id], onDelete: NoAction, map: "financeiro_lancamentos_agendamento_fkey")
+
+  /// Itens de venda cuja comissão foi paga por este lançamento (origem COMISSAO)
+  itensComissaoPagos       VendaItem[] @relation("ComissaoPagaItens")
+  /// Itens de vendas canceladas cuja comissão já paga foi descontada neste pagamento
+  itensComissaoDescontados VendaItem[] @relation("ComissaoDescontadaItens")
 
   @@unique([empresaId, id])
   @@unique([empresaId, agendamentoId])

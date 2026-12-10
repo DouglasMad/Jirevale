@@ -6,8 +6,10 @@ import { redis } from "./lib/redis.js";
 import { agendamentosRoutes } from "./modules/agendamentos/agendamentos.routes.js";
 import { authRoutes } from "./modules/auth/auth.routes.js";
 import { clientesRoutes } from "./modules/clientes/clientes.routes.js";
+import { dashboardRoutes } from "./modules/dashboard/dashboard.routes.js";
 import { produtosRoutes } from "./modules/estoque/estoque.routes.js";
 import { cuponsRoutes, fidelidadeRoutes } from "./modules/fidelidade/fidelidade.routes.js";
+import { financeiroRoutes } from "./modules/financeiro/financeiro.routes.js";
 import { publicoRoutes } from "./modules/publico/publico.routes.js";
 import { servicosRoutes } from "./modules/servicos/servicos.routes.js";
 import { comissoesRoutes, vendasRoutes } from "./modules/vendas/vendas.routes.js";
@@ -25,6 +27,8 @@ async function main(): Promise<void> {
   await app.register(produtosRoutes, { prefix: "/produtos" });
   await app.register(vendasRoutes, { prefix: "/vendas" });
   await app.register(comissoesRoutes, { prefix: "/comissoes" });
+  await app.register(financeiroRoutes, { prefix: "/financeiro" });
+  await app.register(dashboardRoutes, { prefix: "/dashboard" });
 
   // --- Rotas públicas (link de agendamento, sem autenticação) ---
   await app.register(publicoRoutes, { prefix: "/public" });
