@@ -28,6 +28,7 @@ export class PortugalStrategy extends BaseCountryStrategy {
   readonly nomePais = "Portugal";
   readonly moeda = Moeda.EUR;
   readonly idioma = Idioma.pt_PT;
+  readonly locale = "pt-PT" as const;
   readonly codigoDiscagem = "+351";
   readonly fusoHorarioPadrao = "Europe/Lisbon";
   readonly fusosHorariosPermitidos: readonly string[] = [

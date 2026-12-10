@@ -22,6 +22,22 @@ export class BadRequestError extends AppError {
   }
 }
 
+/** Erro de campo, no mesmo formato devolvido para erros do Zod. */
+export interface ErroDeCampo {
+  campo: string;
+  mensagem: string;
+}
+
+/**
+ * 400 com lista de campos inválidos — usado para regras que dependem do
+ * contexto (ex.: país da empresa) e por isso não cabem no schema Zod.
+ */
+export class ValidationError extends AppError {
+  constructor(erros: ErroDeCampo[], message = "Dados inválidos") {
+    super(400, "VALIDATION_ERROR", message, erros);
+  }
+}
+
 export class UnauthorizedError extends AppError {
   constructor(message = "Não autenticado") {
     super(401, "UNAUTHORIZED", message);

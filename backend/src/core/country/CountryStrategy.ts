@@ -26,6 +26,8 @@ export interface CountryStrategy {
   readonly nomePais: string;
   readonly moeda: Moeda;
   readonly idioma: Idioma;
+  /** Locale BCP 47 usado em formatação (pt-BR / pt-PT) */
+  readonly locale: "pt-BR" | "pt-PT";
   /** Código internacional de discagem, ex.: "+55" */
   readonly codigoDiscagem: string;
   readonly fusoHorarioPadrao: string;
@@ -58,6 +60,10 @@ export interface CountryStrategy {
   /** Formata um E.164 para exibição amigável (ex.: +55 (11) 99999-9999) */
   formatarTelefone(valor: string): string;
 
+  // --- Moeda ---
+  /** Formata um valor em centavos na moeda e locale do país (ex.: R$ 20,00 / 20,00 €) */
+  formatarMoeda(centavos: number): string;
+
   // --- Pagamentos e fuso ---
   isMetodoPagamentoPermitido(metodo: MetodoPagamento): boolean;
   isFusoHorarioPermitido(fusoHorario: string): boolean;
@@ -72,6 +78,7 @@ export abstract class BaseCountryStrategy implements CountryStrategy {
   abstract readonly nomePais: string;
   abstract readonly moeda: Moeda;
   abstract readonly idioma: Idioma;
+  abstract readonly locale: "pt-BR" | "pt-PT";
   abstract readonly codigoDiscagem: string;
   abstract readonly fusoHorarioPadrao: string;
   abstract readonly fusosHorariosPermitidos: readonly string[];
@@ -150,6 +157,10 @@ export abstract class BaseCountryStrategy implements CountryStrategy {
 
   validarTelefone(valor: string): boolean {
     return this.normalizarTelefone(valor).ok;
+  }
+
+  formatarMoeda(centavos: number): string {
+    return new Intl.NumberFormat(this.locale, { style: "currency", currency: this.moeda }).format(centavos / 100);
   }
 
   isMetodoPagamentoPermitido(metodo: MetodoPagamento): boolean {

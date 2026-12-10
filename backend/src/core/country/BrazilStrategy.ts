@@ -45,6 +45,7 @@ export class BrazilStrategy extends BaseCountryStrategy {
   readonly nomePais = "Brasil";
   readonly moeda = Moeda.BRL;
   readonly idioma = Idioma.pt_BR;
+  readonly locale = "pt-BR" as const;
   readonly codigoDiscagem = "+55";
   readonly fusoHorarioPadrao = "America/Sao_Paulo";
   readonly fusosHorariosPermitidos: readonly string[] = FUSOS_BRASIL;

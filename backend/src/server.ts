@@ -4,12 +4,17 @@ import { prisma } from "./lib/prisma.js";
 import { closeQueues } from "./lib/queues.js";
 import { redis } from "./lib/redis.js";
 import { authRoutes } from "./modules/auth/auth.routes.js";
+import { clientesRoutes } from "./modules/clientes/clientes.routes.js";
+import { cuponsRoutes, fidelidadeRoutes } from "./modules/fidelidade/fidelidade.routes.js";
 
 async function main(): Promise<void> {
   const app = await buildApp();
 
   // --- Rotas dos módulos ---
   await app.register(authRoutes, { prefix: "/auth" });
+  await app.register(clientesRoutes, { prefix: "/clientes" });
+  await app.register(fidelidadeRoutes, { prefix: "/fidelidade" });
+  await app.register(cuponsRoutes, { prefix: "/cupons" });
 
   let shuttingDown = false;
   const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
