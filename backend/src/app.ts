@@ -1,13 +1,17 @@
-import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
+import Fastify, { type FastifyInstance } from "fastify";
 import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
 import sensible from "@fastify/sensible";
-import { ZodError } from "zod";
 import { env, isProduction } from "./config/env.js";
 import { checkDatabase } from "./lib/prisma.js";
 import { checkRedis } from "./lib/redis.js";
+import { errorHandler } from "./shared/errors/errorHandler.js";
 
+/**
+ * Cria a instância Fastify com plugins de infraestrutura, tratamento global
+ * de erros e health check. As rotas de módulos são registradas em server.ts.
+ */
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
     logger: {
@@ -18,45 +22,24 @@ export async function buildApp(): Promise<FastifyInstance> {
       redact: ["req.headers.authorization", "req.headers.cookie"],
     },
     trustProxy: true,
+    bodyLimit: 1_048_576,
   });
+
+  // Contexto de autenticação/tenant preenchido pelo middleware `authenticate`
+  app.decorateRequest("auth", null);
+  app.decorateRequest("empresaId", null);
 
   await app.register(sensible);
   await app.register(helmet);
   await app.register(cors, { origin: env.CORS_ORIGINS, credentials: true });
   await app.register(rateLimit, { max: 300, timeWindow: "1 minute" });
 
-  app.setErrorHandler((error: FastifyError, request, reply) => {
-    if (error instanceof ZodError) {
-      return reply.status(400).send({
-        statusCode: 400,
-        error: "Bad Request",
-        message: "Dados inválidos",
-        issues: error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })),
-      });
-    }
-
-    const statusCode = error.statusCode && error.statusCode >= 400 ? error.statusCode : 500;
-
-    if (statusCode >= 500) {
-      request.log.error({ err: error }, "Erro interno não tratado");
-      return reply.status(500).send({
-        statusCode: 500,
-        error: "Internal Server Error",
-        message: isProduction ? "Erro interno do servidor" : error.message,
-      });
-    }
-
-    return reply.status(statusCode).send({
-      statusCode,
-      error: error.name,
-      message: error.message,
-    });
-  });
+  app.setErrorHandler(errorHandler);
 
   app.setNotFoundHandler((request, reply) => {
     reply.status(404).send({
       statusCode: 404,
-      error: "Not Found",
+      error: "NOT_FOUND",
       message: `Rota ${request.method} ${request.url} não encontrada`,
     });
   });

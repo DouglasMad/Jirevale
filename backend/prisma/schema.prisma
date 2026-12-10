@@ -21,7 +21,8 @@
 //    - Dinheiro: SEMPRE `Int` em centavos (sufixo `_centavos`). Nunca Float.
 //    - Percentuais: `Int` em pontos-base (sufixo `_bp`; 10000 = 100,00%).
 //    - Telefones: SEMPRE em E.164 (ex.: +5511999999999 / +351912345678).
-//    - Documentos: CPF/CNPJ (BR) e NIF (PT), armazenados apenas com dígitos.
+//    - Documentos: CPF/CNPJ (BR) e NIF (PT), armazenados sem pontuação
+//      (CNPJ pode ser alfanumérico — IN RFB nº 2.229/2024).
 //    - Código postal: CEP `00000-000` (BR) e `0000-000` (PT), formatado.
 //    - Métodos de pagamento: enum único; a CountryStrategy define quais são
 //      válidos por país (PIX/BOLETO só BR; MBWAY/MULTIBANCO só PT).
@@ -270,7 +271,7 @@ model Empresa {
   fusoHorario String @map("fuso_horario") @db.VarChar(64)
   idioma      Idioma
 
-  // --- Documento fiscal (CNPJ/CPF no BR, NIF em PT), apenas dígitos ---
+  // --- Documento fiscal (CNPJ/CPF no BR, NIF em PT), sem pontuação ---
   tipoDocumento TipoDocumento @map("tipo_documento")
   documento     String        @db.VarChar(20)
 
@@ -394,7 +395,7 @@ model Cliente {
   /// Data civil (sem hora) — base dos alertas de aniversário
   dataNascimento DateTime? @map("data_nascimento") @db.Date
 
-  // --- Documento (CPF no BR, NIF em PT), apenas dígitos ---
+  // --- Documento (CPF/CNPJ no BR, NIF em PT), sem pontuação ---
   tipoDocumento TipoDocumento? @map("tipo_documento")
   documento     String?        @db.VarChar(20)
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DURACAO_REGEX } from "../shared/utils/duration.js";
 
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -22,9 +23,9 @@ const envSchema = z.object({
   QUEUE_PREFIX: z.string().min(1).default("jirevale"),
 
   JWT_ACCESS_SECRET: z.string().min(32, "JWT_ACCESS_SECRET deve ter no mínimo 32 caracteres"),
-  JWT_ACCESS_EXPIRES_IN: z.string().min(1).default("15m"),
+  JWT_ACCESS_EXPIRES_IN: z.string().regex(DURACAO_REGEX, "Use o formato 15m, 1h, 30d...").default("15m"),
   JWT_REFRESH_SECRET: z.string().min(32, "JWT_REFRESH_SECRET deve ter no mínimo 32 caracteres"),
-  JWT_REFRESH_EXPIRES_IN: z.string().min(1).default("30d"),
+  JWT_REFRESH_EXPIRES_IN: z.string().regex(DURACAO_REGEX, "Use o formato 15m, 1h, 30d...").default("30d"),
 
   CREDENTIALS_ENCRYPTION_KEY: z
     .string()

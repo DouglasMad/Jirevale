@@ -3,9 +3,13 @@ import { env } from "./config/env.js";
 import { prisma } from "./lib/prisma.js";
 import { closeQueues } from "./lib/queues.js";
 import { redis } from "./lib/redis.js";
+import { authRoutes } from "./modules/auth/auth.routes.js";
 
 async function main(): Promise<void> {
   const app = await buildApp();
+
+  // --- Rotas dos módulos ---
+  await app.register(authRoutes, { prefix: "/auth" });
 
   let shuttingDown = false;
   const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
