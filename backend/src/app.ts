@@ -4,13 +4,12 @@ import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
 import sensible from "@fastify/sensible";
 import { env, isProduction } from "./config/env.js";
-import { checkDatabase } from "./lib/prisma.js";
-import { checkRedis } from "./queues/redis.connection.js";
+import { healthRoutes } from "./modules/health/health.routes.js";
 import { errorHandler } from "./shared/errors/errorHandler.js";
 
 /**
  * Cria a instância Fastify com plugins de infraestrutura, tratamento global
- * de erros e health check. As rotas de módulos são registradas em server.ts.
+ * de erros e rotas de saúde (/health e /ready). As rotas de módulos são registradas em server.ts.
  */
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
@@ -44,19 +43,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     });
   });
 
-  app.get("/health", async (_request, reply) => {
-    const [database, redis] = await Promise.all([checkDatabase(), checkRedis()]);
-    const healthy = database && redis;
-
-    return reply.status(healthy ? 200 : 503).send({
-      status: healthy ? "ok" : "degraded",
-      services: {
-        database: database ? "up" : "down",
-        redis: redis ? "up" : "down",
-      },
-      timestamp: new Date().toISOString(),
-    });
-  });
+  await app.register(healthRoutes);
 
   return app;
 }

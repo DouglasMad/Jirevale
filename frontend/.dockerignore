@@ -1,0 +1,18 @@
+# Contexto de build do frontend/Dockerfile — envie somente o necessário
+node_modules
+.next
+out
+coverage
+*.log
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.git
+.gitignore
+.vscode
+.idea
+Dockerfile
+.dockerignore
+README.md
+AGENTS.md

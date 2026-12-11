@@ -12,6 +12,7 @@ import { publicoRoutes } from "./modules/publico/publico.routes.js";
 import { servicosRoutes } from "./modules/servicos/servicos.routes.js";
 import { comissoesRoutes, vendasRoutes } from "./modules/vendas/vendas.routes.js";
 import { whatsappRoutes, whatsappWebhookRoutes } from "./modules/whatsapp/whatsapp.routes.js";
+import { marcarProcessoEncerrando, marcarProcessoPronto } from "./modules/health/health.state.js";
 import { encerrarFilas, iniciarFilas } from "./queues/index.js";
 
 async function main(): Promise<void> {
@@ -37,30 +38,57 @@ async function main(): Promise<void> {
   await app.register(whatsappRoutes, { prefix: "/whatsapp" });
   await app.register(whatsappWebhookRoutes, { prefix: "/webhooks/whatsapp" });
 
-  let shuttingDown = false;
-  const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
-    if (shuttingDown) return;
-    shuttingDown = true;
-    app.log.info({ signal }, "Encerrando o servidor...");
-
-    try {
-      await app.close();
-      await encerrarFilas();
-      await prisma.$disconnect();
-      process.exit(0);
-    } catch (error) {
-      app.log.error({ err: error }, "Falha ao encerrar o servidor");
-      process.exit(1);
+  // --- Encerramento gracioso (SIGTERM do orquestrador / SIGINT do terminal) ---
+  let encerrando = false;
+  const encerrar = async (signal: NodeJS.Signals): Promise<void> => {
+    if (encerrando) {
+      app.log.warn({ signal }, "Encerramento já em andamento");
+      return;
     }
+    encerrando = true;
+    // /ready passa a responder 503: o balanceador para de enviar tráfego novo
+    marcarProcessoEncerrando();
+    app.log.info({ signal, timeoutMs: env.SHUTDOWN_TIMEOUT_MS }, "Encerrando o servidor...");
+
+    // Prazo máximo: se algo travar (job longo, conexão presa), o processo sai à força
+    const forcar = setTimeout(() => {
+      app.log.error({ timeoutMs: env.SHUTDOWN_TIMEOUT_MS }, "Prazo de encerramento excedido; finalizando à força");
+      process.exit(1);
+    }, env.SHUTDOWN_TIMEOUT_MS);
+    forcar.unref();
+
+    let falhou = false;
+    const etapa = async (nome: string, acao: () => Promise<unknown>): Promise<void> => {
+      try {
+        await acao();
+        app.log.info(`Encerrado: ${nome}`);
+      } catch (error) {
+        falhou = true;
+        app.log.error({ err: error }, `Falha ao encerrar: ${nome}`);
+      }
+    };
+
+    // 1) HTTP: para de aceitar conexões e aguarda as requisições em andamento
+    await etapa("servidor HTTP (Fastify)", () => app.close());
+    // 2) Workers terminam os jobs em curso; depois fecham as filas BullMQ e a conexão Redis
+    await etapa("workers, filas BullMQ e Redis", () => encerrarFilas());
+    // 3) Pool do PostgreSQL
+    await etapa("Prisma / PostgreSQL", () => prisma.$disconnect());
+
+    clearTimeout(forcar);
+    app.log.info(falhou ? "Encerramento concluído com falhas" : "Encerramento concluído");
+    process.exit(falhou ? 1 : 0);
   };
 
-  process.on("SIGINT", (signal) => void shutdown(signal));
-  process.on("SIGTERM", (signal) => void shutdown(signal));
+  process.once("SIGINT", (signal) => void encerrar(signal));
+  process.once("SIGTERM", (signal) => void encerrar(signal));
 
   await app.listen({ host: env.HOST, port: env.PORT });
 
   // Filas/workers/agendadores só após o servidor estar no ar
   await iniciarFilas(app.log);
+  marcarProcessoPronto();
+  app.log.info("Jirevale backend pronto para receber tráfego (GET /ready)");
 }
 
 main().catch((error: unknown) => {

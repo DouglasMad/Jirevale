@@ -1,0 +1,16 @@
+# Contexto de build do backend/Dockerfile — envie somente o necessário
+node_modules
+dist
+coverage
+src/generated
+*.log
+.env
+.env.*
+!.env.example
+.git
+.gitignore
+.vscode
+.idea
+Dockerfile
+.dockerignore
+README.md

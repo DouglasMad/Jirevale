@@ -24,6 +24,11 @@ export const redis = createRedisConnection("jirevale-api");
 export const QUEUE_PREFIX = env.QUEUE_PREFIX;
 
 export async function checkRedis(): Promise<boolean> {
+  // Com `maxRetriesPerRequest: null` os comandos ficam em fila enquanto o Redis está
+  // fora do ar; sem conexão pronta, a resposta é imediata (o PING nunca voltaria).
+  if (redis.status !== "ready") {
+    return false;
+  }
   try {
     const reply = await redis.ping();
     return reply === "PONG";

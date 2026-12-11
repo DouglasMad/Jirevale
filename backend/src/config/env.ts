@@ -12,6 +12,10 @@ const envSchema = z.object({
   HOST: z.string().min(1).default("0.0.0.0"),
   PORT: z.coerce.number().int().min(1).max(65535).default(3333),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
+  /** Tempo máximo de cada verificação do GET /ready (PostgreSQL e Redis), em ms */
+  READINESS_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(2_000),
+  /** Prazo do encerramento gracioso (SIGTERM/SIGINT); estourado, o processo é finalizado à força */
+  SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(300_000).default(25_000),
   CORS_ORIGINS: z
     .string()
     .default("http://localhost:3000")
