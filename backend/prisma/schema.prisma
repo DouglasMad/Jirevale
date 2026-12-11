@@ -313,19 +313,20 @@ model Empresa {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  usuarios              Usuario[]
-  clientes              Cliente[]
-  servicos              Servico[]
-  agendamentos          Agendamento[]
-  produtos              Produto[]
-  movimentacoesEstoque  MovimentacaoEstoque[]
-  vendas                Venda[]
-  vendaItens            VendaItem[]
-  financeiroLancamentos FinanceiroLancamento[]
-  regrasFidelidade      RegraFidelidade[]
-  cupons                Cupom[]
-  whatsappConfig        WhatsappConfig?
-  whatsappLogs          WhatsappLog[]
+  usuarios               Usuario[]
+  clientes               Cliente[]
+  servicos               Servico[]
+  agendamentos           Agendamento[]
+  produtos               Produto[]
+  movimentacoesEstoque   MovimentacaoEstoque[]
+  vendas                 Venda[]
+  vendaItens             VendaItem[]
+  financeiroLancamentos  FinanceiroLancamento[]
+  regrasFidelidade       RegraFidelidade[]
+  cupons                 Cupom[]
+  whatsappConfig         WhatsappConfig?
+  whatsappLogs           WhatsappLog[]
+  whatsappWebhookEventos WhatsappWebhookEvento[]
 
   @@unique([pais, documento])
   @@index([pais])
@@ -425,7 +426,10 @@ model Cliente {
   ultimoNpsEm   DateTime? @map("ultimo_nps_em") @db.Timestamptz(3)
 
   // --- Consentimento (LGPD / RGPD) ---
-  aceitaWhatsapp Boolean @default(true) @map("aceita_whatsapp")
+  /// Mensagens transacionais (lembretes, cupom ganho, confirmações)
+  aceitaWhatsapp  Boolean @default(true) @map("aceita_whatsapp")
+  /// Opt-in para mensagens de marketing (aniversário, reativação). Padrão: false
+  aceitaMarketing Boolean @default(false) @map("aceita_marketing")
 
   ativo     Boolean  @default(true)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -880,18 +884,22 @@ model WhatsappConfig {
   evolutionInstancia     String? @map("evolution_instancia") @db.VarChar(120)
   /// Cifrado com AES-256-GCM (CREDENTIALS_ENCRYPTION_KEY)
   evolutionApiKeyCifrada String? @map("evolution_api_key_cifrada") @db.Text
+  /// Segredo do webhook da Evolution (enviado no header x-jirevale-webhook-token). Cifrado com AES-256-GCM
+  webhookSegredoCifrado  String? @map("webhook_segredo_cifrado") @db.Text
 
   // --- Meta Cloud API ---
   metaPhoneNumberId      String? @map("meta_phone_number_id") @db.VarChar(64)
   metaBusinessAccountId  String? @map("meta_business_account_id") @db.VarChar(64)
   /// Cifrado com AES-256-GCM (CREDENTIALS_ENCRYPTION_KEY)
   metaAccessTokenCifrado String? @map("meta_access_token_cifrado") @db.Text
+  /// Templates aprovados na Meta por tipo de mensagem: { "LEMBRETE_AGENDAMENTO": { "nome": "...", "idioma": "pt_BR" } }
+  metaTemplates          Json?   @map("meta_templates")
 
   // --- Automações ---
   confirmacaoAgendamentoAtiva Boolean @default(true) @map("confirmacao_agendamento_ativa")
   lembreteAtivo               Boolean @default(true) @map("lembrete_ativo")
   /// Antecedência do lembrete em relação ao início do agendamento
-  lembreteHorasAntes          Int     @default(24) @map("lembrete_horas_antes")
+  lembreteHorasAntes          Int     @default(2) @map("lembrete_horas_antes")
   aniversarioAtivo            Boolean @default(true) @map("aniversario_ativo")
   /// Horário local (fuso da empresa) para envio das mensagens de aniversário, HH:mm
   aniversarioHorarioEnvio     String  @default("09:00") @map("aniversario_horario_envio") @db.VarChar(5)
@@ -914,7 +922,29 @@ model WhatsappConfig {
 
   empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Restrict)
 
+  /// Roteamento dos webhooks: a instância (Evolution) e o phone_number_id (Meta) identificam a empresa
+  @@unique([evolutionInstancia])
+  @@unique([metaPhoneNumberId])
   @@map("whatsapp_configs")
+}
+
+/// Eventos de webhook já processados — deduplicação por ID do evento (o provider pode reenviar)
+model WhatsappWebhookEvento {
+  id        String           @id @default(uuid()) @db.Uuid
+  provider  WhatsappProvider
+  /// ID único do evento no provider (ex.: "msg:<id>", "status:<id>:<status>")
+  eventoId  String           @map("evento_id") @db.VarChar(200)
+  empresaId String?          @map("empresa_id") @db.Uuid
+  tipo      String           @db.VarChar(40)
+  /// O que o processamento fez (auditoria)
+  resultado String?          @db.VarChar(500)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  empresa Empresa? @relation(fields: [empresaId], references: [id], onDelete: SetNull)
+
+  @@unique([provider, eventoId])
+  @@index([empresaId, createdAt])
+  @@map("whatsapp_webhook_eventos")
 }
 
 // =============================================================================
@@ -935,6 +965,8 @@ model WhatsappLog {
   /// Destinatário em E.164
   telefoneDestino   String  @map("telefone_destino") @db.VarChar(16)
   mensagem          String  @db.Text
+  /// Meta Cloud: template aprovado usado no envio { nome, idioma, parametros[] } (nulo = texto livre)
+  metaTemplate      Json?   @map("meta_template")
   /// ID retornado pelo provider (usado para atualizar status via webhook)
   providerMessageId String? @map("provider_message_id") @db.VarChar(128)
   /// ID do job BullMQ que processou o envio

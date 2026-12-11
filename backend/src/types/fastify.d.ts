@@ -15,5 +15,7 @@ declare module "fastify" {
     auth: AuthContext | null;
     /** Tenant do usuário autenticado (derivado do token + banco, nunca do body) */
     empresaId: string | null;
+    /** Corpo bruto (apenas nas rotas de webhook, para validar assinaturas HMAC) */
+    rawBody?: Buffer;
   }
 }

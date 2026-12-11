@@ -6,8 +6,9 @@ import { authorizeRoles } from "../../shared/middlewares/authorizeRoles.js";
 import { FidelidadeService } from "../fidelidade/fidelidade.service.js";
 import { VendasController } from "./vendas.controller.js";
 import { VendasService } from "./vendas.service.js";
+import { whatsappNotificacoes } from "../whatsapp/whatsapp.notificacoes.js";
 
-const controller = new VendasController(new VendasService(prisma, new FidelidadeService(prisma)));
+const controller = new VendasController(new VendasService(prisma, new FidelidadeService(prisma, whatsappNotificacoes)));
 
 /** Rotas do PDV — prefixo `/vendas`. */
 export async function vendasRoutes(app: FastifyInstance): Promise<void> {

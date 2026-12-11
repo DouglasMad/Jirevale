@@ -1,8 +1,6 @@
 import { buildApp } from "./app.js";
 import { env } from "./config/env.js";
 import { prisma } from "./lib/prisma.js";
-import { closeQueues } from "./lib/queues.js";
-import { redis } from "./lib/redis.js";
 import { agendamentosRoutes } from "./modules/agendamentos/agendamentos.routes.js";
 import { authRoutes } from "./modules/auth/auth.routes.js";
 import { clientesRoutes } from "./modules/clientes/clientes.routes.js";
@@ -13,6 +11,8 @@ import { financeiroRoutes } from "./modules/financeiro/financeiro.routes.js";
 import { publicoRoutes } from "./modules/publico/publico.routes.js";
 import { servicosRoutes } from "./modules/servicos/servicos.routes.js";
 import { comissoesRoutes, vendasRoutes } from "./modules/vendas/vendas.routes.js";
+import { whatsappRoutes, whatsappWebhookRoutes } from "./modules/whatsapp/whatsapp.routes.js";
+import { encerrarFilas, iniciarFilas } from "./queues/index.js";
 
 async function main(): Promise<void> {
   const app = await buildApp();
@@ -33,6 +33,10 @@ async function main(): Promise<void> {
   // --- Rotas públicas (link de agendamento, sem autenticação) ---
   await app.register(publicoRoutes, { prefix: "/public" });
 
+  // --- WhatsApp: configuração/logs (autenticado) e webhooks dos provedores (públicos, validados por segredo/assinatura) ---
+  await app.register(whatsappRoutes, { prefix: "/whatsapp" });
+  await app.register(whatsappWebhookRoutes, { prefix: "/webhooks/whatsapp" });
+
   let shuttingDown = false;
   const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
     if (shuttingDown) return;
@@ -41,8 +45,7 @@ async function main(): Promise<void> {
 
     try {
       await app.close();
-      await closeQueues();
-      await redis.quit();
+      await encerrarFilas();
       await prisma.$disconnect();
       process.exit(0);
     } catch (error) {
@@ -55,6 +58,9 @@ async function main(): Promise<void> {
   process.on("SIGTERM", (signal) => void shutdown(signal));
 
   await app.listen({ host: env.HOST, port: env.PORT });
+
+  // Filas/workers/agendadores só após o servidor estar no ar
+  await iniciarFilas(app.log);
 }
 
 main().catch((error: unknown) => {

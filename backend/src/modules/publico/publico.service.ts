@@ -260,6 +260,7 @@ export class PublicoService {
             telefone: telefone.valor,
             email: input.email ?? null,
             aceitaWhatsapp: input.aceitaWhatsapp,
+            aceitaMarketing: input.aceitaMarketing,
           },
         });
       } else if (!cliente.ativo || (!cliente.email && input.email)) {

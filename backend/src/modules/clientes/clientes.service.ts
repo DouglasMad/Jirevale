@@ -61,6 +61,7 @@ export interface ClienteDTO {
   observacoes: string | null;
   fichaTecnica: Prisma.JsonValue | null;
   aceitaWhatsapp: boolean;
+  aceitaMarketing: boolean;
   fidelidade: {
     visitasCicloAtual: number;
     totalVisitasAcumuladas: number;
@@ -199,6 +200,7 @@ export class ClientesService {
       observacoes: cliente.observacoes,
       fichaTecnica: cliente.fichaTecnica,
       aceitaWhatsapp: cliente.aceitaWhatsapp,
+      aceitaMarketing: cliente.aceitaMarketing,
       fidelidade: {
         visitasCicloAtual: cliente.visitasCicloAtual,
         totalVisitasAcumuladas: cliente.totalVisitasAcumuladas,
@@ -375,6 +377,7 @@ export class ClientesService {
         observacoes: input.observacoes ?? null,
         fichaTecnica: this.jsonOuNull(input.fichaTecnica) ?? Prisma.DbNull,
         aceitaWhatsapp: input.aceitaWhatsapp ?? true,
+        aceitaMarketing: input.aceitaMarketing ?? false,
       },
     });
 
@@ -421,6 +424,7 @@ export class ClientesService {
         observacoes: input.observacoes,
         fichaTecnica: this.jsonOuNull(input.fichaTecnica),
         aceitaWhatsapp: input.aceitaWhatsapp,
+        aceitaMarketing: input.aceitaMarketing,
         ativo: input.ativo,
       },
     });

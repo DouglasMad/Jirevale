@@ -373,7 +373,7 @@ export class AgendamentosService {
    *  c) cria a receita (FinanceiroLancamento) se ainda não houver uma vinculada.
    */
   async alterarStatus(empresaId: string, id: string, input: AgendamentoStatusInput): Promise<AlteracaoStatusResponse> {
-    return this.prisma.$transaction(async (tx) => {
+    const resposta = await this.prisma.$transaction(async (tx): Promise<AlteracaoStatusResponse> => {
       const ctx = await this.contextoRegional(empresaId, tx);
       const atual = await this.buscarCompleto(tx, empresaId, id);
 
@@ -481,5 +481,8 @@ export class AgendamentosService {
         lancamentoCriado,
       };
     });
+    // Cupom ganho na conclusão: notificação WhatsApp só depois do commit
+    await this.fidelidadeService.notificarAposCommit(resposta.fidelidade);
+    return resposta;
   }
 }

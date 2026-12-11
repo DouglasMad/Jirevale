@@ -61,3 +61,10 @@ export class ConflictError extends AppError {
     super(409, "CONFLICT", message, details);
   }
 }
+
+/** Falha em um serviço externo (ex.: provider de WhatsApp indisponível ou recusando a chamada). */
+export class BadGatewayError extends AppError {
+  constructor(message = "Falha ao comunicar com o serviço externo", details?: unknown) {
+    super(502, "BAD_GATEWAY", message, details);
+  }
+}

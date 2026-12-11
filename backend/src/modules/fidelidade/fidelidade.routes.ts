@@ -5,8 +5,9 @@ import { authenticate } from "../../shared/middlewares/authenticate.js";
 import { authorizeRoles } from "../../shared/middlewares/authorizeRoles.js";
 import { FidelidadeController } from "./fidelidade.controller.js";
 import { FidelidadeService } from "./fidelidade.service.js";
+import { whatsappNotificacoes } from "../whatsapp/whatsapp.notificacoes.js";
 
-const controller = new FidelidadeController(new FidelidadeService(prisma));
+const controller = new FidelidadeController(new FidelidadeService(prisma, whatsappNotificacoes));
 
 /** Papéis da equipe do comércio (exclui ADMIN_GERAL, que não tem tenant). */
 const EQUIPE = [

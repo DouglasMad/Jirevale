@@ -5,7 +5,7 @@ import rateLimit from "@fastify/rate-limit";
 import sensible from "@fastify/sensible";
 import { env, isProduction } from "./config/env.js";
 import { checkDatabase } from "./lib/prisma.js";
-import { checkRedis } from "./lib/redis.js";
+import { checkRedis } from "./queues/redis.connection.js";
 import { errorHandler } from "./shared/errors/errorHandler.js";
 
 /**

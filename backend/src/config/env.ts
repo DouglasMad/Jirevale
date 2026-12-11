@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { DURACAO_REGEX } from "../shared/utils/duration.js";
 
+const booleanoEnv = (padrao: "true" | "false") =>
+  z
+    .enum(["true", "false"], "Use true ou false")
+    .default(padrao)
+    .transform((valor) => valor === "true");
+
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   HOST: z.string().min(1).default("0.0.0.0"),
@@ -16,11 +22,25 @@ const envSchema = z.object({
         .filter((origin) => origin.length > 0),
     ),
   APP_PUBLIC_URL: z.url().default("http://localhost:3000"),
+  /** URL pública desta API (os providers de WhatsApp chamam os webhooks nela) */
+  API_PUBLIC_URL: z.url().default("http://localhost:3333"),
 
   DATABASE_URL: z.string().min(1, "DATABASE_URL é obrigatória"),
 
   REDIS_URL: z.string().min(1, "REDIS_URL é obrigatória"),
   QUEUE_PREFIX: z.string().min(1).default("jirevale"),
+  /** Liga os workers BullMQ neste processo (desligue em instâncias só-API) */
+  WORKERS_ENABLED: booleanoEnv("true"),
+  /** Registra os agendadores (cron jobs) — idempotente, pode ficar ligado em várias instâncias */
+  SCHEDULERS_ENABLED: booleanoEnv("true"),
+  WHATSAPP_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(5),
+  /** Limite de envios por segundo do worker (evita bloqueio do número pelo WhatsApp) */
+  WHATSAPP_RATE_LIMIT_PER_SECOND: z.coerce.number().int().min(1).max(100).default(10),
+  WHATSAPP_SEND_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
+  /** Atraso base do backoff exponencial entre tentativas (ms) */
+  WHATSAPP_SEND_BACKOFF_MS: z.coerce.number().int().min(100).max(3_600_000).default(30_000),
+  /** Timeout das chamadas HTTP aos providers (ms) */
+  WHATSAPP_HTTP_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(15_000),
 
   JWT_ACCESS_SECRET: z.string().min(32, "JWT_ACCESS_SECRET deve ter no mínimo 32 caracteres"),
   JWT_ACCESS_EXPIRES_IN: z.string().regex(DURACAO_REGEX, "Use o formato 15m, 1h, 30d...").default("15m"),

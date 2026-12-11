@@ -42,6 +42,8 @@ export const publicoAgendarSchema = z.object({
     .transform((valor) => (valor === "" ? undefined : valor)),
   /** Consentimento para receber confirmações e lembretes pelo WhatsApp (LGPD/RGPD) */
   aceitaWhatsapp: z.boolean("aceitaWhatsapp deve ser booleano").default(true),
+  /** Opt-in para mensagens de marketing (aniversário, reativação). Padrão: não aceita */
+  aceitaMarketing: z.boolean("aceitaMarketing deve ser booleano").default(false),
 });
 
 export type PublicoDisponibilidadeQuery = z.output<typeof publicoDisponibilidadeQuerySchema>;

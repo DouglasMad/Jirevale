@@ -350,7 +350,7 @@ export class VendasService {
    * Qualquer falha desfaz tudo.
    */
   async criar(empresaId: string, operadorId: string, input: VendaCreateInput): Promise<VendaCriadaResponse> {
-    return this.prisma.$transaction(async (tx) => {
+    const resposta = await this.prisma.$transaction(async (tx): Promise<VendaCriadaResponse> => {
       const ctx = await this.contexto(empresaId, tx);
       const agora = new Date();
       const hoje = hojeNoFuso(ctx.fusoHorario, agora);
@@ -804,6 +804,9 @@ export class VendasService {
         lancamentosAgendamentoSubstituidos,
       };
     }, OPCOES_TRANSACAO);
+    // Cupom ganho na venda: notificação WhatsApp só depois do commit
+    await this.fidelidadeService.notificarAposCommit(resposta.fidelidade);
+    return resposta;
   }
 
   // ---------------------------------------------------------------------------

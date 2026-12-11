@@ -7,10 +7,11 @@ import { FidelidadeService } from "../fidelidade/fidelidade.service.js";
 import { AgendamentosController } from "./agendamentos.controller.js";
 import { AgendamentosService } from "./agendamentos.service.js";
 import { DisponibilidadeService } from "./disponibilidade.service.js";
+import { whatsappNotificacoes } from "../whatsapp/whatsapp.notificacoes.js";
 
 const disponibilidadeService = new DisponibilidadeService(prisma);
 const controller = new AgendamentosController(
-  new AgendamentosService(prisma, disponibilidadeService, new FidelidadeService(prisma)),
+  new AgendamentosService(prisma, disponibilidadeService, new FidelidadeService(prisma, whatsappNotificacoes)),
   disponibilidadeService,
 );
 

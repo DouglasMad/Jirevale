@@ -57,6 +57,8 @@ const camposCliente = {
   /** Ficha técnica estruturada (alergias, fórmulas, preferências...) */
   fichaTecnica: z.record(z.string(), z.unknown()).nullable().optional(),
   aceitaWhatsapp: z.boolean("aceitaWhatsapp deve ser booleano").optional(),
+  /** Consentimento para mensagens de marketing (aniversário, reativação) — opt-in (LGPD/RGPD) */
+  aceitaMarketing: z.boolean("aceitaMarketing deve ser booleano").optional(),
 };
 
 /** POST /clientes */

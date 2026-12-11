@@ -75,6 +75,19 @@ export interface ProgressoFidelidade {
 export interface ResultadoRegistroVisita {
   cupomGerado: CupomDTO | null;
   progressoAtual: ProgressoFidelidade;
+  /** WhatsappLog (PENDENTE) da notificação de cupom ganho, gravado na mesma transação */
+  notificacaoWhatsappLogId: string | null;
+}
+
+/**
+ * Notificação de cupom ganho (implementada pelo módulo de WhatsApp).
+ * Padrão outbox: `prepararCupomGanho` grava o WhatsappLog DENTRO da transação da
+ * visita; `enfileirar` só é chamado depois do commit (se falhar, o varredor de
+ * pendentes do agendador enfileira o log em seguida).
+ */
+export interface NotificadorCupomGanho {
+  prepararCupomGanho(db: Prisma.TransactionClient, empresaId: string, cupomId: string): Promise<string | null>;
+  enfileirar(logIds: string[]): Promise<void>;
 }
 
 export type MotivoCupomInvalido =
@@ -230,7 +243,25 @@ const INCLUDE_REGRA = {
 // =============================================================================
 
 export class FidelidadeService {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(
+    private readonly prisma: PrismaClient,
+    private readonly notificador: NotificadorCupomGanho | null = null,
+  ) {}
+
+  /**
+   * Dispara (enfileira) a notificação de cupom ganho depois do commit da
+   * transação que registrou a visita. Nunca falha a operação de negócio: se a
+   * fila estiver indisponível, o log PENDENTE é enfileirado pelo varredor.
+   */
+  async notificarAposCommit(resultado: ResultadoRegistroVisita | null | undefined): Promise<void> {
+    const logId = resultado?.notificacaoWhatsappLogId;
+    if (!logId || !this.notificador) return;
+    try {
+      await this.notificador.enfileirar([logId]);
+    } catch {
+      // Sem ação: o agendador "despachar-pendentes" reenfileira logs PENDENTES sem job
+    }
+  }
 
   private async contextoEmpresa(empresaId: string, db: Db = this.prisma) {
     const empresa = await db.empresa.findUnique({
@@ -437,6 +468,7 @@ export class FidelidadeService {
 
       const regra = await this.buscarRegraAtiva(empresaId, db);
       let cupomGerado: CupomDTO | null = null;
+      let notificacaoWhatsappLogId: string | null = null;
 
       if (regra && cliente.visitasCicloAtual >= regra.visitasNecessarias) {
         const codigo = await this.gerarCodigoUnico(db, empresaId);
@@ -468,15 +500,25 @@ export class FidelidadeService {
         });
 
         cupomGerado = toCupomDTO(cupom, strategy);
+        if (this.notificador) {
+          notificacaoWhatsappLogId = await this.notificador.prepararCupomGanho(db, empresaId, cupom.id);
+        }
       }
 
       return {
         cupomGerado,
         progressoAtual: calcularProgresso(cliente, regra, strategy),
+        notificacaoWhatsappLogId,
       };
     };
 
-    return tx ? executar(tx) : this.prisma.$transaction(executar);
+    if (tx) {
+      // Dentro da transação do chamador: ele chama notificarAposCommit depois do commit
+      return executar(tx);
+    }
+    const resultado = await this.prisma.$transaction(executar);
+    await this.notificarAposCommit(resultado);
+    return resultado;
   }
 
   private async gerarCodigoUnico(db: Db, empresaId: string): Promise<string> {
