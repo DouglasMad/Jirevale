@@ -5,6 +5,7 @@ import { agendamentosRoutes } from "./modules/agendamentos/agendamentos.routes.j
 import { authRoutes } from "./modules/auth/auth.routes.js";
 import { clientesRoutes } from "./modules/clientes/clientes.routes.js";
 import { dashboardRoutes } from "./modules/dashboard/dashboard.routes.js";
+import { equipeRoutes } from "./modules/equipe/equipe.routes.js";
 import { produtosRoutes } from "./modules/estoque/estoque.routes.js";
 import { cuponsRoutes, fidelidadeRoutes } from "./modules/fidelidade/fidelidade.routes.js";
 import { financeiroRoutes } from "./modules/financeiro/financeiro.routes.js";
@@ -21,6 +22,7 @@ async function main(): Promise<void> {
   // --- Rotas dos módulos ---
   await app.register(authRoutes, { prefix: "/auth" });
   await app.register(clientesRoutes, { prefix: "/clientes" });
+  await app.register(equipeRoutes, { prefix: "/equipe" });
   await app.register(fidelidadeRoutes, { prefix: "/fidelidade" });
   await app.register(cuponsRoutes, { prefix: "/cupons" });
   await app.register(servicosRoutes, { prefix: "/servicos" });

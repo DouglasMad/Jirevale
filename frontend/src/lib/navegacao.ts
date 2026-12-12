@@ -4,7 +4,9 @@ import {
   LayoutDashboard,
   MessageCircle,
   Package,
+  Scissors,
   ShoppingCart,
+  UserCog,
   Users,
   Wallet,
   type LucideIcon,
@@ -26,6 +28,8 @@ export const MENU: readonly ItemMenu[] = [
   { href: "/clientes", titulo: "Clientes", icone: Users, papeis: ["DONO", "GERENTE", "PROFISSIONAL", "ATENDENTE"] },
   { href: "/fidelidade", titulo: "Fidelidade", icone: Gift, papeis: ["DONO", "GERENTE", "PROFISSIONAL", "ATENDENTE"] },
   { href: "/estoque", titulo: "Estoque", icone: Package, papeis: ["DONO", "GERENTE", "PROFISSIONAL", "ATENDENTE"] },
+  { href: "/servicos", titulo: "Serviços", icone: Scissors, papeis: ["DONO", "GERENTE"] },
+  { href: "/equipe", titulo: "Equipe", icone: UserCog, papeis: ["DONO", "GERENTE"] },
   { href: "/financeiro", titulo: "Financeiro", icone: Wallet, papeis: ["DONO", "GERENTE", "PROFISSIONAL"] },
   { href: "/whatsapp", titulo: "WhatsApp", icone: MessageCircle, papeis: ["DONO", "GERENTE"] },
 ];

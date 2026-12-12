@@ -111,6 +111,24 @@ export interface Usuario {
   createdAt: string;
 }
 
+/** Membro da equipe (GET /equipe) */
+export interface Membro {
+  id: string;
+  nome: string;
+  email: string;
+  papel: Papel;
+  telefone: string | null;
+  telefoneFormatado: string | null;
+  atendeClientes: boolean;
+  comissaoServicoBp: number;
+  comissaoProdutoBp: number;
+  corAgenda: string | null;
+  ativo: boolean;
+  ultimoLoginEm: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Empresa {
   id: string;
   razaoSocial: string;
