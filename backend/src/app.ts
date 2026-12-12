@@ -30,7 +30,13 @@ export async function buildApp(): Promise<FastifyInstance> {
 
   await app.register(sensible);
   await app.register(helmet);
-  await app.register(cors, { origin: env.CORS_ORIGINS, credentials: true });
+  // Métodos explícitos: desde o @fastify/cors v10 o padrão é só GET/HEAD/POST,
+  // o que faria o navegador bloquear PATCH (status, edições) e DELETE (remoções).
+  await app.register(cors, {
+    origin: env.CORS_ORIGINS,
+    credentials: true,
+    methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  });
   await app.register(rateLimit, { max: 300, timeWindow: "1 minute" });
 
   app.setErrorHandler(errorHandler);
