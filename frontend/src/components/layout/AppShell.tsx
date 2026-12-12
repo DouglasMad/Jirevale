@@ -23,12 +23,12 @@ import { iniciais, rotuloFuso } from "@/lib/formatters";
 import { menuDoPapel, podeAcessar, rotaInicial } from "@/lib/navegacao";
 import { cn } from "@/lib/utils";
 import type { Empresa, Papel } from "@/types/api";
+import Image from "next/image";
 
 function Marca() {
   return (
-    <div className="flex items-center gap-2 px-2">
-      <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">J</div>
-      <span className="text-lg font-semibold tracking-tight">Jirevale</span>
+    <div className="flex items-center px-2">
+      <Image src="/logo-jirevale.png" alt="Jirevale" width={629} height={192} priority className="h-9 w-auto" />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Image from "next/image";
 import { ArrowLeft, CalendarCheck, CalendarX, Check, Clock, Loader2, MapPin, Phone, Scissors, Sparkles, UserRound } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -96,8 +97,9 @@ function Moldura({ children, loja }: { children: React.ReactNode; loja?: LojaPub
           </header>
         ) : null}
         {children}
-        <p className="mt-10 text-center text-xs text-muted-foreground">
-          Agendamento online por <span className="font-semibold text-primary">Jirevale</span>
+        <p className="mt-10 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+          Agendamento online por
+          <Image src="/logo-jirevale.png" alt="Jirevale" width={629} height={192} className="h-5 w-auto" />
         </p>
       </div>
     </div>
